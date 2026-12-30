@@ -5,6 +5,7 @@ import { ACROSS, MOST, eye_up, frame, ground, spot } from './view';
 import { Stage } from './stage';
 import type { Link, State } from './link';
 import { bitmap, label, type Bitmap } from './label';
+import { on_badge, on_strip } from './logo';
 
 export type Quality = 'auto' | 'high' | 'low';
 export interface Figures { fps: number; ms: number; w: number; h: number }
@@ -18,8 +19,6 @@ export class Turntable {
   readonly root = document.createElement('div');
   readonly m = new Motion();
   figures: Figures = { fps: 0, ms: 0, w: 0, h: 0 };
-  /// The album's name is on the label.
-  print = false;
   private canvas: HTMLCanvasElement | null = null;
   private stage: Stage | null = null;
   private seen = false;
@@ -36,13 +35,14 @@ export class Turntable {
   private mine = false;
   private lean = 0;
   private reach: { x: number; y: number; far: boolean; key: Key | null } | null = null;
-  private cover: { url: string | null; bitmap: Bitmap | null } = { url: null, bitmap: null };
   private labels = '';
+  private dyed = '';
+  private logo: string | null | undefined;
   private readonly size = new ResizeObserver(() => this.fit());
   private readonly view = new IntersectionObserver((e) => { this.seen = e[e.length - 1].isIntersecting; if (this.seen) this.wake(); });
   private readonly shown = (): void => { this.last = 0; this.wake(); };
 
-  constructor(private readonly link: Link, private readonly files: string, private readonly quality: Quality, private readonly tell: { menu(): void; look(what: 'lyrics' | 'search'): void; no_webgl(why: string): void }) {
+  constructor(private readonly link: Link, private readonly files: string, private readonly quality: Quality, private readonly tell: { menu(): void; choose(): void; look(what: 'lyrics' | 'search'): void; no_webgl(why: string): void }) {
     this.root.className = 'deck';
     this.coarse = quality === 'low';
     this.size.observe(this.root);
@@ -95,6 +95,7 @@ export class Turntable {
       this.fit();
     }
     void this.paint(s);
+    void this.sign(s.logo);
     this.wake();
   }
   /// Brings the arm to where the state has it: on its own way when that has just begun, at once on a card that is new.
@@ -115,21 +116,41 @@ export class Turntable {
     } else if (m.yaw > REST + 0.4) { if (m.way !== 'home') m.go_home(); } else if (m.way !== 'none') { m.way = 'none'; m.lift_to = 0; }
     m.motor = s.motor;
   }
+  /// The record's labels, and its vinyl.
   private async paint(s: State): Promise<void> {
-    if (!s.record || !this.stage) return;
-    const r = s.record, key = JSON.stringify([r.uri, r.image, s.side >> 1, this.print]);
+    const stage = this.stage, r = s.record;
+    if (!r || !stage) return;
+    const real = r.labels.filter(Boolean).length > 0, key = JSON.stringify([r.uri, real ? r.labels : (r.pages[0] ?? r.image), s.side >> 1, s.print]), dyed = JSON.stringify([r.ink, r.size]);
+    if (dyed !== this.dyed) {
+      this.dyed = dyed;
+      const faces = r.ink?.look === 'picture' ? await Promise.all((r.ink.faces ?? []).map((f) => (f ? bitmap(f).catch(() => null) : null))) : [];
+      if (this.dyed !== dyed || this.stage !== stage) return;
+      if (faces.length && !faces[0]) stage.dye(null, 0); // no picture came
+      else {
+        if (faces[0]) { stage.picture('ink', faces[0]); stage.picture('ink_under', faces[1] ?? faces[0]); }
+        stage.dye(r.ink, r.size === 17 ? 87.2 : pl.LP_R);
+      }
+      this.wake();
+    }
     if (key === this.labels) return;
     this.labels = key;
-    if (this.cover.url !== r.image) {
-      const got = r.image ? await bitmap(r.image).catch(() => null) : null;
-      if (this.labels !== key) return;
-      this.cover = { url: r.image, bitmap: got };
-    }
+    const own = await Promise.all([0, 1].map((i) => (r.labels[i] ? bitmap(r.labels[i]!).catch(() => null) : null)));
+    const from = r.pages[0] ?? r.image, cover = own[0] && own[1] ? null : from ? await bitmap(from).catch(() => (r.image && r.image !== from ? bitmap(r.image).catch(() => null) : null)) : null;
+    if (this.labels !== key || this.stage !== stage) return;
     const first = s.side & ~1, sides = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-    for (const i of [0, 1]) this.stage?.picture(i ? 'under' : 'label', label(this.cover.bitmap, sides[(first + i) % 26], r.rpm, r.name, r.artist, this.print || !this.cover.bitmap));
+    for (const i of [0, 1]) stage.picture(i ? 'under' : 'label', own[i] ?? label(cover, sides[(first + i) % 26], r.rpm, r.name, r.artist, s.print || !cover));
     this.wake();
   }
-  relabel(): void { this.print = !this.print; if (this.was) void this.paint(this.was); }
+  /// The logo on the cover and on the strip.
+  private async sign(logo: string | null): Promise<void> {
+    if (!this.stage || logo === this.logo) return;
+    this.logo = logo;
+    const [strip, badge] = await Promise.all([bitmap(`${this.files}/strip.png`), bitmap(logo ?? `${this.files}/badge.png`)].map((x) => x.catch(() => null)));
+    if (this.logo !== logo || !this.stage) return;
+    if (strip) this.stage.picture('strip', logo && badge ? on_strip(strip, badge) : strip);
+    if (badge) this.stage.picture('badge', logo ? on_badge(badge) : badge);
+    this.wake();
+  }
 
   // -- drawing ------------------------------------------------------------------------------------------------------
 
@@ -138,7 +159,7 @@ export class Turntable {
     if (this.stage || this.broken) return !!this.stage;
     this.canvas?.remove();
     const canvas = this.canvas = document.createElement('canvas');
-    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (this.canvas === canvas) { this.stage = null; this.labels = ''; setTimeout(() => this.wake(), 1000); } });
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (this.canvas === canvas) { this.stage = null; this.labels = this.dyed = ''; setTimeout(() => this.wake(), 1000); } });
     this.root.append(canvas);
     try {
       this.stage = new Stage(canvas, this.coarse ? { samples: 2, map: 1024 } : { samples: 4, map: 2048 });
@@ -148,7 +169,9 @@ export class Turntable {
       this.tell.no_webgl(e instanceof Error ? e.message : String(e));
       return false;
     }
-    for (const slot of ['badge', 'sticker', 'strip'] as const) void bitmap(`${this.files}/${slot}.png`).then((b) => { this.stage?.picture(slot, b); this.wake(); }, () => undefined);
+    void bitmap(`${this.files}/sticker.png`).then((b) => { this.stage?.picture('sticker', b); this.wake(); }, () => undefined);
+    this.logo = undefined;
+    void this.sign(this.was?.logo ?? null);
     this.fit();
     if (this.was) void this.paint(this.was);
     return true;
@@ -189,7 +212,7 @@ export class Turntable {
     if (this.quality !== 'auto' || mean < 24) return;
     this.times = [];
     if (this.scale > 0.62) this.scale = Math.max(0.6, this.scale * (mean > 60 ? 0.6 : 0.84));
-    else if (!this.coarse) { this.coarse = true; this.scale = 0.8; this.stage?.close(); this.stage = null; this.labels = ''; }
+    else if (!this.coarse) { this.coarse = true; this.scale = 0.8; this.stage?.close(); this.stage = null; this.labels = this.dyed = ''; }
   }
 
   // -- hands --------------------------------------------------------------------------------------------------------
@@ -277,7 +300,7 @@ export class Turntable {
     if (k === 'cue') this.link.do('cue', !s.cue_up);
     if (k === 'speed') this.link.do('fast', !s.fast);
     if (k === 'lyrics' || k === 'search') this.tell.look(k);
-    if (k === 'title') this.relabel();
-    if (k === 'covers') this.tell.menu();
+    if (k === 'title') this.link.do('print', !s.print);
+    if (k === 'covers') this.tell.choose();
   }
 }

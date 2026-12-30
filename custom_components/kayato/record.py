@@ -78,13 +78,24 @@ def _side(tracks: list[Track]) -> Side:
     return side
 
 
-def press(uri: str, name: str, artist: str, image: str | None, tracks: list[Track]) -> Record:
-    """Up to two titles make a single with one on each side. Otherwise the sides of a record are about equally long."""
+def press(uri: str, name: str, artist: str, image: str | None, tracks: list[Track], real: list[list[str]] | None = None, form: tuple[int, int] | None = None) -> Record:
+    """Up to two titles make a single with one on each side. Otherwise the sides of a record are about equally long.
+
+    `real` are the titles of each side of the real record, `form` its size in inches and its speed.
+    """
     tracks = [t for t in tracks if t.secs > 0]
     if not tracks:
         raise ValueError("no titles")
-    if len(tracks) <= 2:
-        return Record(uri, name, artist, image, 17, 45.0, [_side([t]) for t in tracks])
+    single = len(tracks) <= 2
+    size, rpm = (17, 45.0) if single else (30, 33.333)
+    if form and (form[0] > 7 or single):
+        size, rpm = 30 if form[0] > 7 else 17, 45.0 if form[1] == 45 else 33.333
+    known = {t.uri: t for t in tracks}
+    sides = [_side([known[u] for u in row if u in known]) for row in real or []]
+    if sides and all(s.cuts for s in sides):
+        return Record(uri, name, artist, image, size, rpm, sides)
+    if single:
+        return Record(uri, name, artist, image, size, rpm, [_side([t]) for t in tracks])
     total = sum(t.secs for t in tracks)
     # no side is longer than FULL, unless a single title is
     count = max(2, 2 * -(-int(total) // int(2 * FULL)))
@@ -98,4 +109,4 @@ def press(uri: str, name: str, artist: str, image: str | None, tracks: list[Trac
         count += 2
     # a long title can leave a side empty
     cuts = [c for c in cuts if c]
-    return Record(uri, name, artist, image, 30, 33.333, [_side(c) for c in cuts])
+    return Record(uri, name, artist, image, size, rpm, [_side(c) for c in cuts])

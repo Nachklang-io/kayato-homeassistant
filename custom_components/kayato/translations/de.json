@@ -3,13 +3,13 @@
     "step": {
       "user": {
         "title": "KAYATO",
-        "description": "Wähle den Player, an dem der Verstärker hängt. Er lässt sich auf der Karte jederzeit wechseln.",
+        "description": "Wähle die Lautsprecher, auf denen der Plattenspieler spielt. Sie lassen sich auf der Karte jederzeit wechseln.",
         "data": {
           "player": "Lautsprecher",
           "volume_limit": "Höchste Lautstärke"
         },
         "data_description": {
-          "volume_limit": "Der Lautstärkeknopf dreht nicht weiter als bis hier."
+          "volume_limit": "Lauter wird es nie."
         }
       }
     },
@@ -22,10 +22,14 @@
     "step": {
       "init": {
         "data": {
-          "volume_limit": "Höchste Lautstärke"
+          "volume_limit": "Höchste Lautstärke",
+          "archives": "Echte Pressungen",
+          "discogs_key": "Schlüssel für Discogs (freiwillig)"
         },
         "data_description": {
-          "volume_limit": "Der Lautstärkeknopf dreht nicht weiter als bis hier."
+          "volume_limit": "Lauter wird es nie.",
+          "archives": "Fragt MusicBrainz, das Cover Art Archive und Discogs nach Hüllen, Mittelbildern, Seiten und Farben. Sie erfahren Interpret, Titel und Strichcode des Albums.",
+          "discogs_key": "Dein eigener, kostenloser Schlüssel von discogs.com, Einstellungen, Entwickler. Damit werden viel mehr Pressungen und ihre Farben gefunden."
         }
       }
     }
@@ -33,7 +37,7 @@
   "entity": {
     "sensor": {
       "turntable": {
-        "name": "Plattenspieler",
+        "name": "Tonarm",
         "state": {
           "rest": "In Ruhe",
           "lead": "Tonarm unterwegs",
@@ -45,6 +49,65 @@
       },
       "delay": {
         "name": "Nadel bis Ton"
+      }
+    },
+    "switch": {
+      "start": {
+        "name": "Start/Stopp"
+      },
+      "cue": {
+        "name": "Tonarmlift"
+      },
+      "print": {
+        "name": "Name auf dem Etikett"
+      }
+    },
+    "button": {
+      "turn_over": {
+        "name": "Umdrehen"
+      },
+      "take_off": {
+        "name": "Abnehmen"
+      },
+      "next_title": {
+        "name": "Nächster Titel"
+      },
+      "previous_title": {
+        "name": "Vorheriger Titel"
+      },
+      "heard": {
+        "name": "Jetzt höre ich es"
+      }
+    },
+    "cover": {
+      "dust_cover": {
+        "name": "Staubschutzhaube"
+      }
+    },
+    "number": {
+      "tonearm": {
+        "name": "Tonarmposition"
+      },
+      "volume": {
+        "name": "Lautstärke"
+      }
+    },
+    "select": {
+      "speed": {
+        "name": "Drehzahl",
+        "state": {
+          "33": "33⅓ U/min",
+          "45": "45 U/min"
+        }
+      },
+      "side": {
+        "name": "Seite"
+      },
+      "title": {
+        "name": "Titel"
+      },
+      "speakers": {
+        "name": "Lautsprecher"
       }
     }
   },
@@ -66,6 +129,9 @@
     },
     "not_set_up": {
       "message": "KAYATO ist nicht eingerichtet."
+    },
+    "no_logo": {
+      "message": "Dieses Bild taugt nicht als Logo."
     }
   },
   "services": {
@@ -106,16 +172,6 @@
         "up": {
           "name": "Oben",
           "description": "Ein hebt den Arm, aus senkt ihn."
-        }
-      }
-    },
-    "power": {
-      "name": "Verstärker schalten",
-      "description": "Schaltet den Verstärker.",
-      "fields": {
-        "on": {
-          "name": "Ein",
-          "description": "Ein oder aus."
         }
       }
     },

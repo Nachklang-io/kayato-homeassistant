@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
-"""Takes the shared parts out of the KAYATO source: the 3D model, the measured front of the amplifier and the pictures.
+"""Takes the shared parts out of the KAYATO source: the 3D model, the print and the pictures.
 
     python3 tools/export.py <folder of a KAYATO checkout>
 
 KAYATO is the source of these files; they are written anew here and never edited by hand:
     card/src/pl333.ts     from app/src/scene/pl333.blood
-    card/src/a676.json    from app/src/front/data.blood
     card/art/*            from app/assets
-tools/shader.py translates the shader. The mechanics (motion.ts), the view (view.ts) and the painting of the front
-(card/face/paint.ts) are ports by hand.
+tools/shader.py translates the shader. The mechanics (motion.ts), the view (view.ts) and the patterns of coloured
+vinyl (ink.ts) are ports by hand.
 """
-import json
 import pathlib
 import re
 import shutil
@@ -18,8 +16,8 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
 SKINS = "Plinth|Black|Satin|Gloss|Alu|Brushed|Chrome|Mat|VinylUnder|Vinyl|LabelUnder|Label|Sticker|Cream|Rubber|Strip|Gun|Gold|Bronze|White|Red|Green|Blue|Gap"
-ART = ["badge.png", "badge-gold.png", "sticker.png", "strip.png"]
-FACES = ["Michroma.ttf", "Marcellus.ttf", "PinyonScript.ttf", "KayatoSymbols.ttf"]
+ART = ["badge-gold.png", "sticker.png", "strip.png"]
+FACES = ["Michroma.ttf"]
 
 
 def model(s: str) -> str:
@@ -78,34 +76,10 @@ def model(s: str) -> str:
         "import { Mesh, Place, Skin, add, dot, mul, sub, v3, type V3 } from './mesh';\n" + "\n".join(lines)
 
 
-def front(s: str) -> dict:
-    """The measured front of the A-676."""
-    def table(name: str) -> str:
-        return re.search(rf"pub const {name}: \[\w+; \d+\] = \[(.*?)\n\]", s, re.S).group(1)
-
-    def fields(row: str) -> dict:
-        out: dict = {}
-        for k, v in re.findall(r'(\w+): ("(?:[^"\\]|\\.)*"|[^,}]+)', row):
-            v = v.strip()
-            out[k] = json.loads(v) if v[0] == '"' else v[1:] if v[0] == "." else v if v[0].isalpha() else float(v)
-        return out
-
-    def rows(name: str) -> list:
-        return [fields(r) for r in re.findall(r"\{ (.*) \}", table(name))]
-
-    return {
-        "h": float(re.search(r"pub const AMP_H: f32 = ([\d.]+)", s).group(1)),
-        "prints": rows("AMP_PRINT"),
-        "parts": [{k: v for k, v in p.items() if k != "hint"} for p in rows("AMP_PART")],
-        "ticks": rows("AMP_TICK"),
-    }
-
-
 def main() -> None:
     app = pathlib.Path(sys.argv[1]) / "app"
     version = re.search(r'version: "([^"]+)"', (app / "package.blood").read_text()).group(1)
     (HERE / "card/src/pl333.ts").write_text(model((app / "src/scene/pl333.blood").read_text()))
-    (HERE / "card/src/a676.json").write_text(json.dumps(front((app / "src/front/data.blood").read_text()), ensure_ascii=False, indent=1) + "\n")
     art = HERE / "card/art"
     art.mkdir(exist_ok=True)
     for name in ART + FACES + ["OFL.txt"]:

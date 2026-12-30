@@ -2,10 +2,9 @@
 
 *[Deutsch](README.de.md)*
 
-A turntable and an amplifier on your dashboard. You put a record on, lower the needle, and the music comes from your
-speakers, for example a Spotify album on Sonos. The sound is played by [Music Assistant](https://www.music-assistant.io).
+A turntable on your dashboard. You put a record on, lower the needle, and the music comes from your speakers, for example a Spotify album on Sonos. The sound is played by [Music Assistant](https://www.music-assistant.io).
 
-![Turntable PL-333 and amplifier A-676 on a dashboard](docs/kayato.png)
+![Turntable PL-333, its controls and the record stand on a dashboard](docs/kayato.png)
 
 This is a **prototype**. It shares its 3D model with [KAYATO](https://github.com/Nachklang-io/kayato-stereo) for the Mac but
 does not need a Mac.
@@ -22,23 +21,46 @@ does not need a Mac.
    `https://github.com/Nachklang-io/kayato-homeassistant` and the type *Integration*.
 2. Download *KAYATO* and restart Home Assistant.
 3. *Settings → Devices & services → Add integration → KAYATO*. Choose the speakers and the highest volume.
-4. Reload the page in your browser, edit a dashboard and add the card *KAYATO*. It looks best over the whole width.
+4. Reload the page in your browser, edit a dashboard and add the cards *KAYATO*, *KAYATO Control* and
+   *KAYATO Covers*, all or only some of them.
 
-The card needs no entry under *Resources*.
+The cards need no entry under *Resources*.
 
-## Use
+## The cards
+
+Everybody who opens the dashboard sees the same record, the same needle and the same volume, on every card.
+
+**KAYATO** (`kayato-card`) is the turntable itself.
 
 | Where | What happens |
 |---|---|
-| Platter | choose a record; with one on it: titles, turn over, take off |
+| Platter | choose a record; with one on it: titles, turn over, take off, pressing, vinyl colour |
 | Tonearm | take it by the head and lower it anywhere, it catches at the start of a title |
-| PLAY/STOP | the automatic leads the arm there and back |
-| ARM ELEVATION | lifts and lowers the arm where it is |
-| Deck beside the platter | shuts the cover; a click on the shut unit opens it |
-| POWER, VOLUME, INPUT SELECTOR, SPEAKERS | work; music sounds with the input on PHONO |
+| PLAY/STOP, ARM ELEVATION, SPEED | work as on the real one |
+| Deck beside the platter | shuts the cover; a click on the shut turntable opens it |
 | LYRICS, YT SEARCH, TITLE, COVERS | search the web, print the name on the label, choose a record |
 
-Everybody who opens the dashboard sees the same record, the same needle and the same volume.
+**KAYATO Control** (`kayato-control-card`) has the same controls as large keys, for wall tablets and phones. The bar is the
+side of the record: tap or drag the needle to another place. `logo`, `keys` and `volume` can be switched off.
+
+**KAYATO Covers** (`kayato-covers-card`) is a record stand with what was played last and your library. Flip through it by
+swiping, with the wheel or with the arrow keys. A tap on the front sleeve turns it over, a **double tap** makes a carousel of
+the stand and back. `view: stand` or `carousel` sets how it begins, `library: false` leaves only records that were played.
+
+### Pressings and colours
+
+KAYATO looks for the real record of an album: its cover and back, its labels, which titles are on which side, and the colour
+of the vinyl. *Pressing* shows all that were found, and your choice is kept. *Vinyl colour* sets the colour by hand.
+
+This asks [MusicBrainz](https://musicbrainz.org) and the [Cover Art Archive](https://coverartarchive.org) for the name of the
+album and the artist. With your own free key for [Discogs](https://www.discogs.com/settings/developers) many more pressings,
+coloured vinyl and picture discs are found. Enter it under *Settings → Devices & services → KAYATO → Configure*, where the
+search can also be switched off altogether. Pictures of Discogs are kept in memory for some hours only, never on the disk.
+
+### Your own logo
+
+The gear on a card replaces the KAYATO logo by yours, on the turntable, the controls and the stand. Best is a PNG or SVG of
+about 1040 × 160 pixels with a clear ground. An administrator of Home Assistant has to do this.
 
 ### Needle and sound
 
@@ -58,15 +80,24 @@ quality: auto   # auto, high, low
 figures: false  # show the figures
 ```
 
-## Automations
+## Entities and automations
 
-Actions: `kayato.put_record` (`search` or `uri`), `start`, `stop`, `cue`, `turn_over`, `take_off`, `power`, `cover`,
-`choose_player`. Sensors: the turntable (with record, side and title) and *Needle to sound*.
+Every control is an entity, so it can be used on any other card and in automations.
+
+| Entity | |
+|---|---|
+| Media player | the whole turntable: play, pause (lifts the arm), stop, next, previous, volume, speakers |
+| Switches | start/stop, arm lift, name on the label |
+| Cover | dust cover |
+| Selects | speed, side, title, speakers |
+| Numbers | tonearm position (per cent of the side), volume |
+| Buttons | turn over, take off, next title, previous title, I hear it now |
+| Sensors | turntable (at rest, playing, lifted …) and needle to sound |
+
+Actions: `kayato.put_record` (`search` or `uri`), `start`, `stop`, `cue`, `turn_over`, `take_off`, `cover`, `choose_player`.
 
 ```yaml
 actions:
-  - action: kayato.power
-    data: { "on": true }
   - action: kayato.put_record
     data: { search: "Kind of Blue Miles Davis" }
   - action: kayato.start
@@ -76,16 +107,16 @@ actions:
 
 - The queue of the chosen player is replaced when the needle goes down, and its shuffle and repeat are switched off.
 - 45 on an album turns the platter faster, but not the music: a player cannot change its pitch.
-- Bass, treble, balance, loudness, REC SELECTOR, the phono selector, NOISE and a second pair of speakers have no function yet.
-- An album is divided into sides by its running time, which may differ from the real record.
+- NOISE has no function yet.
+- When no real pressing with its sides is found, an album is divided into sides by its running time.
 - Sides play without the crackle and without the pauses between titles.
 
 ## Development
 
 ```sh
-python3 tools/export.py <KAYATO checkout>   # model, front and pictures from KAYATO, version in card/KAYATO_VERSION
+python3 tools/export.py <KAYATO checkout>   # model and pictures from KAYATO, version in card/KAYATO_VERSION
 python3 tools/shader.py <KAYATO checkout>   # its shader
-cd card && npm ci && npm test && npm run build   # needs Chrome or Chromium; CHROME=/path/to/chrome
+cd card && npm ci && npm test && npm run build
 python -m pytest                            # needs homeassistant
 ```
 

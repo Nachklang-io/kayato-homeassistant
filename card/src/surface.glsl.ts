@@ -211,7 +211,7 @@ vec3 colour(int skin, vec3 p, vec3 n, vec3 see, vec3 local, float light, sampler
             vec3 warm = vec3(1.0 + 0.8 * t1, 0.98, 0.95 - 0.8 * t1);
             extra = (warm * (fan1 * light) + vec3(0.9, 0.96, 1.0) * fan2 + vec3(1.0, 1.0, 1.0) * (0.0030 + 0.0015 * light)) * (loud * gap * cut);
             if (u[SUN].w > 0.5) {
-                vec4 v = stain(ink, local, skin == VinylUnder);
+                vec4 v = (skin == Vinyl ? stain(ink, local, skin == VinylUnder) : stain(ink_under, local, skin == VinylUnder));
                 float deep = max(v.x, max(v.y, v.z)) * v.w;
                 base = v.xyz * v.w * (gap > 0.5 ? 0.62 + 0.26 * loud + 0.20 * cut : 1.12);
                 extra = extra * (1.0 - 0.35 * clamp(deep * 2.4, 0.0, 1.0)) + v.xyz * (0.10 * v.w * light * edge(0.2, 0.9, dot(normalize(see + n * (2.0 * max(0.0, -dot(n, see)))), vec3(-0.421, 0.822, 0.391))));
@@ -220,12 +220,12 @@ vec3 colour(int skin, vec3 p, vec3 n, vec3 see, vec3 local, float light, sampler
             vec2 cell = vec2(floor(r * 1.4), floor(turn * r * 0.7));
             vec2 inn = vec2(r * 1.4, turn * r * 0.7) - cell - 0.5;
             if (hash2(cell.x, cell.y) > 0.9965 && u[SUN].w < 0.5) extra += vec3(1.0, 1.0, 1.0) * (0.05 * light * edge(0.22, 0.05, length(inn)));
-        } else if (u[SUN].w > 0.5) { vec4 v = stain(ink, local, skin == VinylUnder); base = v.xyz * v.w; }
+        } else if (u[SUN].w > 0.5) { vec4 v = (skin == Vinyl ? stain(ink, local, skin == VinylUnder) : stain(ink_under, local, skin == VinylUnder)); base = v.xyz * v.w; }
     }
     if (skin == Label || skin == LabelUnder) {
         float r = length(vec2(local.x, local.z)), size = u[DISC].z;
         base = skin == Label ? label_print(art, local, size, skin == LabelUnder) : label_print(under, local, size, skin == LabelUnder);
-        if (u[SUN].w > 2.5) base = stain(ink, local, skin == LabelUnder).xyz;
+        if (u[SUN].w > 2.5) base = (skin == Label ? stain(ink, local, skin == LabelUnder) : stain(ink_under, local, skin == LabelUnder)).xyz;
         else base *= 0.93 + 0.14 * hash2(floor(local.x * 7.0), floor(local.z * 7.0)); 
         float press = abs(r - size * 0.71); 
         if (press < 0.5) n = normalize(n + vec3(local.x, 0.0, local.z) / max(r, 0.1) * (0.35 * (r < size * 0.71 ? 1.0 : -1.0)));

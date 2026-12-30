@@ -3,13 +3,13 @@
     "step": {
       "user": {
         "title": "KAYATO",
-        "description": "Choose the player that the amplifier drives. It can be changed on the card at any time.",
+        "description": "Choose the speakers that the turntable plays on. They can be changed on the card at any time.",
         "data": {
           "player": "Speakers",
           "volume_limit": "Volume limit"
         },
         "data_description": {
-          "volume_limit": "The volume knob turns no further than this."
+          "volume_limit": "The volume goes no further than this."
         }
       }
     },
@@ -22,10 +22,14 @@
     "step": {
       "init": {
         "data": {
-          "volume_limit": "Volume limit"
+          "volume_limit": "Volume limit",
+          "archives": "Real pressings",
+          "discogs_key": "Key for Discogs (optional)"
         },
         "data_description": {
-          "volume_limit": "The volume knob turns no further than this."
+          "volume_limit": "The volume goes no further than this.",
+          "archives": "Asks MusicBrainz, the Cover Art Archive and Discogs for sleeves, labels, sides and colours. They are told artist, title and barcode of the album.",
+          "discogs_key": "Your own free key from discogs.com, Settings, Developers. With it many more pressings and their colours are found."
         }
       }
     }
@@ -33,7 +37,7 @@
   "entity": {
     "sensor": {
       "turntable": {
-        "name": "Turntable",
+        "name": "Tonearm",
         "state": {
           "rest": "At rest",
           "lead": "Arm on its way",
@@ -45,6 +49,65 @@
       },
       "delay": {
         "name": "Needle to sound"
+      }
+    },
+    "switch": {
+      "start": {
+        "name": "Start/stop"
+      },
+      "cue": {
+        "name": "Arm lift"
+      },
+      "print": {
+        "name": "Name on the label"
+      }
+    },
+    "button": {
+      "turn_over": {
+        "name": "Turn over"
+      },
+      "take_off": {
+        "name": "Take off"
+      },
+      "next_title": {
+        "name": "Next title"
+      },
+      "previous_title": {
+        "name": "Previous title"
+      },
+      "heard": {
+        "name": "I hear it now"
+      }
+    },
+    "cover": {
+      "dust_cover": {
+        "name": "Dust cover"
+      }
+    },
+    "number": {
+      "tonearm": {
+        "name": "Tonearm position"
+      },
+      "volume": {
+        "name": "Volume"
+      }
+    },
+    "select": {
+      "speed": {
+        "name": "Speed",
+        "state": {
+          "33": "33⅓ rpm",
+          "45": "45 rpm"
+        }
+      },
+      "side": {
+        "name": "Side"
+      },
+      "title": {
+        "name": "Title"
+      },
+      "speakers": {
+        "name": "Speakers"
       }
     }
   },
@@ -66,6 +129,9 @@
     },
     "not_set_up": {
       "message": "KAYATO is not set up."
+    },
+    "no_logo": {
+      "message": "This is not a picture that can be used as a logo."
     }
   },
   "services": {
@@ -106,16 +172,6 @@
         "up": {
           "name": "Up",
           "description": "On lifts the arm, off lowers it."
-        }
-      }
-    },
-    "power": {
-      "name": "Amplifier power",
-      "description": "Switches the amplifier.",
-      "fields": {
-        "on": {
-          "name": "On",
-          "description": "On or off."
         }
       }
     },

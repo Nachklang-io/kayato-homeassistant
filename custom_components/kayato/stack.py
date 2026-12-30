@@ -16,15 +16,16 @@ from . import arm
 from .record import LEAD_IN, Record, Side
 
 _LOGGER = logging.getLogger(__name__)
-PHONO = 2
-INPUTS = 7
-# seconds: the amplifier's relay, how long a hand needs for a record, how long the player may take to sound
-RELAY = 3.0
+# a side in a player's queue: player, album, side, and how often the album was pressed anew
+type Key = tuple[str, str, int, int]
+# seconds: how long a hand needs for a record, how long the player may take to sound
 HAND = {"put": 2.4, "turn": 1.7, "off": 1.8}
 PATIENCE = 20.0
 # a first guess of how long a player takes from the command to the sound, and how fast that is learned
 LATENCY = 2.0
 LEARN = 0.4
+# seconds after the change of titles in which a player may still name the one before
+MIXED = 4.0
 # seconds that a title must have run before the player is believed
 MOVED = 0.7
 # seconds after a command in which the figures still become better
@@ -66,21 +67,24 @@ class Music(Protocol):
 
 
 class Stack:
-    """Turntable and amplifier."""
+    """The turntable, and the player that it sounds from."""
 
     def __init__(self, music: Music, clock: Callable[[], float], changed: Callable[[], None], limit: float = 1.0) -> None:
         """`clock` gives seconds since 1970, `changed` is called after every change."""
         self._music, self._clock, self._changed = music, clock, changed
         self.limit = limit
         self.player: str | None = None
-        # amplifier
-        self.power, self.ready_at, self.input, self.speakers = False, 0.0, PHONO, True
         self.volume = 0.0
         self._volume_at = 0.0
         # turntable
         self.lid, self.fast, self.cue_up, self.motor = False, False, False, False
         self.record: Record | None = None
         self.side = 0
+        # the album's name is on the label
+        self.print = False
+        # the same record as the archives know it: its titles change their places as soon as the arm rests
+        self._better: Record | None = None
+        self._pressed = 0
         self.act, self.act_at = "none", 0.0
         self.phase = "rest"
         self.at, self.stamp, self.runs, self.touch = 0.0, 0.0, False, 0.0
@@ -97,8 +101,8 @@ class Stack:
         self._fresh = True
         self._asked, self._ask_index, self._ask_seek, self._due_at, self._began = 0.0, 0, 0, 0.0, 0.0
         self._quiet: float | None = None
-        self._loaded: tuple[str, str, int] | None = None
-        self._loading: tuple[str, str, int] | None = None
+        self._loaded: Key | None = None
+        self._loading: Key | None = None
         self._ended = False
         self._heard_at: float | None = None
         self._latency_was: float | None = None
@@ -108,6 +112,10 @@ class Stack:
         self._timer: asyncio.TimerHandle | None = None
 
     # -- what there is -----------------------------------------------------------------------------------------------
+
+    def clock(self) -> float:
+        """Now."""
+        return self._clock()
 
     def groove(self) -> Side | None:
         """The side that faces up."""
@@ -134,7 +142,7 @@ class Stack:
         now, r, side = self._clock(), self.record, self.groove()
         cut = side.find(self.place(now))[0] if side else -1
         return {
-            "now": now, "player": self.player, "power": self.power, "ready_at": self.ready_at, "input": self.input, "speakers": self.speakers,
+            "now": now, "player": self.player, "print": self.print,
             "volume": self.volume, "limit": self.limit, "lid": self.lid, "fast": self.fast, "cue_up": self.cue_up, "motor": self.motor,
             "act": self.act, "act_at": self.act_at, "phase": self.phase, "at": self.at, "stamp": self.stamp, "runs": self.runs, "touch": self.touch, "hold": self.hold,
             "sound": self.sound, "delay": self.delay, "lead": self.lead, "note": self.note, "note_at": self.note_at, "side": self.side, "cut": cut,
@@ -145,40 +153,23 @@ class Stack:
     def saved(self) -> dict[str, Any]:
         """What outlives a restart."""
         return {
-            "player": self.player, "power": self.power, "input": self.input, "speakers": self.speakers, "lid": self.lid, "side": self.side,
+            "player": self.player, "print": self.print, "lid": self.lid, "side": self.side,
             "record": self.record and self.record.as_dict(), "latency": self.latency, "ear": self.ear,
         }
 
     def restore(self, data: dict[str, Any]) -> None:
         """Puts everything back; the arm is on its rest."""
-        self.player, self.power, self.input = data.get("player"), data.get("power", False), data.get("input", PHONO)
-        self.speakers, self.lid, self.side = data.get("speakers", True), data.get("lid", False), data.get("side", 0)
+        self.player, self.print = data.get("player"), data.get("print", False)
+        self.lid, self.side = data.get("lid", False), data.get("side", 0)
         self.latency, self.ear = dict(data.get("latency", {})), dict(data.get("ear", {}))
         if data.get("record"):
             self.record = Record.from_dict(data["record"])
             self.fast = self.record.rpm > 40
 
-    # -- hands on the units ------------------------------------------------------------------------------------------
-
-    def set_power(self, on: bool) -> None:
-        """POWER. The relay lets the sound through after a few seconds."""
-        if on != self.power:
-            self.power = on
-            self.ready_at = self._clock() + RELAY
-        self._go()
-
-    def set_input(self, to: int) -> None:
-        """INPUT SELECTOR."""
-        self.input = max(0, min(INPUTS - 1, to))
-        self._go()
-
-    def set_speakers(self, on: bool) -> None:
-        """SPEAKERS."""
-        self.speakers = on
-        self._go()
+    # -- hands on the unit -------------------------------------------------------------------------------------------
 
     def set_volume(self, level: float) -> None:
-        """VOLUME CONTROL. The player gets the newest value only."""
+        """The volume. The player gets the newest value only."""
         self.volume = max(0.0, min(self.limit, level))
         self._volume_at = self._clock()
         if self.player:
@@ -210,9 +201,19 @@ class Stack:
         self.fast = fast
         self._changed()
 
+    def set_print(self, on: bool) -> None:
+        """TITLE."""
+        self.print = on
+        self._changed()
+
+    @property
+    def started(self) -> bool:
+        """PLAY/STOP is down."""
+        return self.phase in ("lead", "play", "hand") or (self.motor and self.phase == "rest")
+
     def press_start(self) -> None:
         """PLAY/STOP."""
-        if self.phase in ("lead", "play", "hand") or (self.motor and self.phase == "rest"):
+        if self.started:
             self._home()
         elif self.phase == "home":
             self._next = self.start
@@ -223,8 +224,15 @@ class Stack:
     def start(self, sec: float = 0.0) -> None:
         """The automatic leads the arm over the record, or over a second of its side."""
         now, side = self._clock(), self.groove()
-        if self.act != "none":
-            self._next = lambda: self.start(sec)
+        if self.act != "none" or self._next:
+            # after what still has to be done, such as another record
+            first = self._next
+
+            def then() -> None:
+                if first:
+                    first()
+                self.start(sec)
+            self._next = then
             return
         self.motor = True
         if not side or not self.record:
@@ -292,9 +300,40 @@ class Stack:
     def put(self, record: Record) -> None:
         """Lays a record on the platter."""
         def lay() -> None:
-            self.record, self.side, self.fast, self.lid, self._loaded = record, 0, record.rpm > 40, True, None
+            self.record, self.side, self.fast, self.lid, self._loaded, self._better = record, 0, record.rpm > 40, True, None, None
             self._hand("put")
         self._when_free(lay)
+
+    def press_anew(self, record: Record) -> None:
+        """The archives know better how the album on the platter was pressed."""
+        if self.record and record.uri == self.record.uri:
+            self._better = record
+            self._go()
+
+    def _swap(self) -> None:
+        new, old = self._better, self.record
+        self._better = None
+        if not new or not old or new.uri != old.uri or new == old:
+            return
+        other = (new.size, new.rpm) != (old.size, old.rpm)
+        self.record, self._loaded = new, None
+        self._pressed += 1
+        self.side = min(self.side, len(new.sides) - 1)
+        if other:
+            self.side, self.fast = 0, new.rpm > 40
+            if self.lid:  # another record: the hand changes it
+                self.act, self.act_at, self.at = "put", self._clock(), 0.0
+
+    def step(self, by: int) -> None:
+        """To the next title of the side, or back: first to the beginning of this one."""
+        side = self.groove()
+        if not side:
+            return
+        at = self.place()
+        i, into = side.find(at) if self.phase == "play" else (-1, 0.0)
+        to = i + by if by > 0 or into < 4 else i
+        if to < len(side.cuts):
+            self.start(side.cuts[to].at if to > 0 else 0.0)
 
     def turn(self) -> None:
         """Turns the record over."""
@@ -376,17 +415,14 @@ class Stack:
         self.runs, self.hold, self.holder = False, None, None
 
     def _audible(self) -> bool:
-        return bool(self.player and self.power and self.speakers and self.input == PHONO and not self.cue_up and self.groove())
+        return bool(self.player and not self.cue_up and self.groove())
 
     def _target(self) -> tuple[float, float]:
         """When the next sound belongs, and which second of the side it is."""
         now = self._clock()
         if self._fresh:
-            when = self.stamp + max(0.0, LEAD_IN - self.at)
-            when, first = max(when, self.ready_at), when
-            # what the relay kept back has passed
-            return when, max(LEAD_IN, self.at + max(0.0, when - first))
-        when = max(now + self.lead, self.ready_at, self.stamp + max(0.0, LEAD_IN - self.at))
+            return self.stamp + max(0.0, LEAD_IN - self.at), max(LEAD_IN, self.at)
+        when = max(now + self.lead, self.stamp + max(0.0, LEAD_IN - self.at))
         return when, self._free(when)
 
     def _go(self) -> None:
@@ -410,6 +446,10 @@ class Stack:
                 self.phase = "play"
             else:
                 due.append(self.touch)
+        if self._better and self.act == "none" and self.phase == "rest" and not self.motor and not self._next:
+            self._swap()
+            if self.act != "none":
+                due.append(self.act_at + HAND[self.act])
         side = self.groove()
         if self._quiet is not None and self.sound == "on" and side:
             if self._ended or self.place(now) > side.secs - 6:
@@ -461,9 +501,9 @@ class Stack:
 
     # -- the player --------------------------------------------------------------------------------------------------
 
-    def _key(self) -> tuple[str, str, int]:
+    def _key(self) -> Key:
         assert self.player and self.record
-        return self.player, self.record.uri, self.side
+        return self.player, self.record.uri, self.side, self._pressed
 
     def _do(self, job: Any) -> None:
         task = asyncio.get_running_loop().create_task(job)
@@ -484,7 +524,7 @@ class Stack:
             return False
         return True
 
-    async def _load(self, key: tuple[str, str, int]) -> None:
+    async def _load(self, key: Key) -> None:
         async with self._lock:
             side = self.groove()
             if not side or not self.player or not self.record or self._key() != key:
@@ -613,7 +653,10 @@ class Stack:
             self._learn(r.updated - r.elapsed + self._ask_seek)
         # what the ear hears is a little behind what the player says
         at = side.cuts[r.index].at + r.elapsed + (now - r.updated) - self.ear.get(self.player, 0.0)
-        if not self.runs or abs(at - self.place(now)) > 0.25:
+        here = self.place(now)
+        if self.runs and r.index + 1 < len(side.cuts) and at < side.cuts[r.index + 1].at <= here < side.cuts[r.index + 1].at + MIXED and here - at < 2 * MIXED:
+            return  # the title before is still named, though the next one has begun
+        if not self.runs or abs(at - here) > 0.25:
             self.at, self.stamp, self.runs = max(0.0, at), now, True
         self._go()
 

@@ -94,7 +94,6 @@ def run(test, slow=1.5, **known):
         s = Stack(player, asyncio.get_running_loop().time, lambda: None)
         player.stack, s.player = s, PLAYER
         s.latency.update(known.get("latency", {}))
-        s.set_power(True)
         s.put(album())
         await asyncio.sleep(5)
         assert s.phase == "rest" and s.act == "none" and s.record and s.lid
@@ -193,34 +192,57 @@ def test_lift():
     run(t)
 
 
-def test_record_runs_on_without_the_amplifier():
+def test_record_runs_on_without_a_player():
     async def t(s, p):
         s.start()
         await asyncio.sleep(20)
-        s.set_power(False)
+        s.set_player(None)
         at = s.place()
         await asyncio.sleep(60)
         assert s.place() == pytest.approx(at + 60, abs=0.1) and not p.playing
-        s.set_power(True)
-        await asyncio.sleep(1)
-        assert not p.playing
-        await asyncio.sleep(8)
+        s.set_player(PLAYER)
+        await asyncio.sleep(9)
         assert p.playing and s.place() == pytest.approx(at + 69, abs=1.2)
-        s.set_input(1)
-        await asyncio.sleep(1)
-        assert not p.playing and s.phase == "play"
     run(t)
 
 
-def test_switched_on_during_the_way():
+def test_real_sides_wait_until_the_arm_rests():
     async def t(s, p):
-        s.set_power(False)
+        stock = [Track(f"t://{i}", f"Title {i}", 200.0) for i in range(6)]
+        real = press("a://1", "Album", "Band", None, stock, [["t://5", "t://4"], ["t://0"]], (12, 45))
+        assert [[c.uri for c in x.cuts] for x in real.sides] == [["t://5", "t://4"], ["t://0"]] and (real.size, real.rpm) == (30, 45.0)
         s.start()
-        await asyncio.sleep(1)
-        s.set_power(True)
+        await asyncio.sleep(20)
+        s.press_anew(real)
+        assert len(s.groove().cuts) == 3
+        s.stop()
         await asyncio.sleep(12)
-        assert p.playing and plays(p)[0][1:3] == (0, 0)
-        assert s.place() == pytest.approx(LEAD_IN + p.now() - p.base, abs=0.3)
+        assert s.record == real and s.fast and s.act == "none"
+        s.start()
+        await asyncio.sleep(12)
+        assert p.uris == ["t://5", "t://4"] and s.sound == "on"
+        # it is not another record's turn
+        s.press_anew(press("a://2", "Else", "Band", None, stock))
+        s.stop()
+        await asyncio.sleep(12)
+        assert s.record == real
+    run(t)
+
+
+def test_steps_from_title_to_title():
+    async def t(s, p):
+        s.step(1)
+        await asyncio.sleep(15)
+        assert s.phase == "play" and plays(p)[-1][1] == 0
+        s.step(1)
+        await asyncio.sleep(15)
+        assert plays(p)[-1][1] == 1 and s.state()["cut"] == 1
+        s.step(-1)
+        await asyncio.sleep(15)
+        assert plays(p)[-1][1] == 1
+        s.step(-1)
+        s.step(1)
+        assert s.phase == "lead"
     run(t)
 
 
@@ -313,3 +335,20 @@ def test_player_that_boasts():
         await asyncio.sleep(s.touch - p.now() + LEAD_IN + 6)
         assert s.latency[PLAYER] == pytest.approx(3, abs=0.1) and s.delay == pytest.approx(1, abs=0.1)
     run(t, slow=3)
+
+
+def test_a_late_name_does_not_bring_the_title_back():
+    async def t(s, p):
+        s.press_start()
+        await asyncio.sleep(12)
+        s.take(1)
+        s.let_go(1, s.groove().cuts[1].at - 6)
+        await asyncio.sleep(9)
+        p.index, p.base = 1, p.now()
+        p.tell()
+        assert s.groove().cuts[1].at <= s.place(p.now()) < s.groove().cuts[1].at + 1
+        at = s.place(p.now())
+        p.index = 0
+        p.tell(elapsed=199.0)
+        assert abs(s.place(p.now()) - at) < 0.1
+    run(t)

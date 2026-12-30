@@ -1,13 +1,21 @@
+import type { Dye } from './ink';
 /// The connection to the integration in Home Assistant: its state, and what hands do.
 export interface Cut { at: number; title: string; secs: number }
 export interface State {
-  now: number; player: string | null; power: boolean; ready_at: number; input: number; speakers: boolean; volume: number; limit: number;
+  now: number; player: string | null; print: boolean; logo: string | null; shelf: number; volume: number; limit: number;
   lid: boolean; fast: boolean; cue_up: boolean; motor: boolean; act: 'none' | 'put' | 'turn' | 'off'; act_at: number;
   phase: 'rest' | 'lead' | 'play' | 'hand' | 'home'; at: number; stamp: number; runs: boolean; touch: number; hold: number | null;
   sound: 'off' | 'asked' | 'on' | 'failed'; delay: number | null; lead: number; note: string; note_at: number; side: number; cut: number;
-  record: { uri: string; name: string; artist: string; size: number; rpm: number; sides: number; image: string | null } | null;
+  record: { uri: string; name: string; artist: string; size: number; rpm: number; sides: number; image: string | null } & Worn | null;
   groove: { secs: number; cuts: Cut[] } | null;
 }
+/// What is known of the record's pressing: the labels of both sides, the vinyl, the pictures of its sleeve.
+export interface Worn { labels: (string | null)[]; ink: Dye | null; dye: string; own_dye: boolean; pick: string; busy: boolean; pages: string[]; discogs?: string }
+/// A sleeve in the record stand.
+export interface Sleeve { uri: string; name: string; artist: string; year: number | null; size: number; pages: string[]; pick: string; discogs: string; busy: boolean; played: boolean }
+export interface Version { id: string; note: string; image: string | null; fits: boolean; dye: Dye | null }
+export interface Versions { end: boolean; short: boolean; pick: string; auto: string | null; own: string | null; list: Version[] }
+export interface Mix { look: string; first: string; second: string; through: boolean }
 export interface Album { uri: string; name: string; artist: string; year: number | null; image: string | null }
 export interface Player { id: string; name: string; there: boolean }
 export interface Hass {
@@ -44,5 +52,13 @@ export class Link {
   }
   search(words: string): Promise<Album[]> { return this.hass.connection.sendMessagePromise({ type: 'kayato/search', words }); }
   players(): Promise<Player[]> { return this.hass.connection.sendMessagePromise({ type: 'kayato/players' }); }
+  stand(library: boolean): Promise<Sleeve[]> { return this.hass.connection.sendMessagePromise({ type: 'kayato/stand', library }); }
+  /// The pressings of an album, more with every message. Gives what ends it.
+  versions(uri: string, got: (v: Versions) => void): () => void {
+    let left = false, stop: (() => Promise<void>) | null = null;
+    this.hass.connection.subscribeMessage<Versions>((v) => { if (!left) got(v); }, { type: 'kayato/versions', uri }).then((s) => { if (left) void s(); else stop = s; }, (e) => this.failed(e?.message ?? ''));
+    return () => { left = true; void stop?.().catch(() => undefined); };
+  }
+  logo(png: string | null): Promise<void> { return this.hass.connection.sendMessagePromise({ type: 'kayato/logo', png }); }
   close(): void { this.closed = true; void this.stop?.().catch(() => undefined); }
 }

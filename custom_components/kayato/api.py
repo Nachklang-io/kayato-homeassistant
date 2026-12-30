@@ -2,25 +2,22 @@
 
 from __future__ import annotations
 
-import asyncio
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
-import aiohttp
 import voluptuous as vol
 from aiohttp import web
 from homeassistant.components import websocket_api
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
+from . import vinyl
+from .archive import is_discogs, is_pick
 from .const import DOMAIN
 
 if TYPE_CHECKING:
     from . import Kayato
-
-MOST_BYTES = 6_000_000
 
 
 def _kayato(hass: HomeAssistant) -> Kayato:
@@ -53,11 +50,24 @@ def subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
 
 SECOND = vol.All(vol.Coerce(float), vol.Range(min=0, max=100000))
 SHARE = vol.All(vol.Coerce(float), vol.Range(min=0, max=1))
+COLOUR = vol.In(vinyl.COLOURS)
+
+
+def is_pick_or_fail(s: str) -> str:
+    """A version that can be chosen."""
+    if not is_pick(s):
+        raise vol.Invalid("no version")
+    return s
+
+
 # what a card may ask for, and the value that goes with it
 DOES: dict[str, Any] = {
-    "power": bool, "input": vol.All(int, vol.Range(min=0, max=6)), "speakers": bool, "volume": SHARE, "lid": bool, "fast": bool, "start": None, "stop": None,
+    "volume": SHARE, "lid": bool, "fast": bool, "start": None, "stop": None, "step": vol.In([-1, 1]),
     "title": SECOND, "cue": bool, "take": None, "drop": vol.Any(None, SECOND), "put": str, "turn": None, "side": vol.All(int, vol.Range(min=0, max=100)), "off": None, "player": str, "heard": None,
-    "ear": vol.All(vol.Coerce(float), vol.Range(min=-3, max=8)),
+    "ear": vol.All(vol.Coerce(float), vol.Range(min=-3, max=8)), "print": bool,
+    # which pressing of an album, and the colour of its vinyl: None as the pressing says
+    "version": {vol.Required("uri"): str, vol.Required("id"): vol.Any("", vol.All(str, is_pick_or_fail))},
+    "dye": {vol.Required("uri"): str, vol.Required("mix"): vol.Any(None, {vol.Required("look"): vol.In(vinyl.LOOKS), vol.Required("first"): COLOUR, vol.Required("second"): COLOUR, vol.Required("through"): bool})},
 }
 
 
@@ -74,12 +84,6 @@ async def do(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
             return
     s = kayato.stack
     match what:
-        case "power":
-            s.set_power(value)
-        case "input":
-            s.set_input(value)
-        case "speakers":
-            s.set_speakers(value)
         case "volume":
             s.set_volume(value)
         case "lid":
@@ -90,6 +94,8 @@ async def do(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
             s.press_start()
         case "stop":
             s.stop()
+        case "step":
+            s.step(value)
         case "title":
             s.start(value)
         case "cue":
@@ -112,6 +118,13 @@ async def do(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
             s.heard()
         case "ear":
             s.set_ear(value)
+        case "print":
+            s.set_print(value)
+        case "version":
+            await kayato.shelf.choose(value["uri"], value["id"])
+        case "dye":
+            mix = value["mix"]
+            await kayato.shelf.stain(value["uri"], vinyl.say(mix["look"], mix["first"], mix["second"], mix["through"]) if mix else "")
     connection.send_result(msg["id"])
 
 
@@ -129,6 +142,41 @@ def players(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
     connection.send_result(msg["id"], _kayato(hass).music.players())
 
 
+@websocket_api.websocket_command({vol.Required("type"): "kayato/stand", vol.Optional("library", default=True): bool})
+@websocket_api.async_response
+async def stand(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """The sleeves in the record stand."""
+    connection.send_result(msg["id"], await _kayato(hass).stand(msg["library"]))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "kayato/versions", vol.Required("uri"): vol.All(str, vol.Length(max=500))})
+@websocket_api.async_response
+async def versions(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """The pressings of an album, as they are found."""
+    kayato, left = _kayato(hass), False
+
+    @callback
+    def leave() -> None:
+        nonlocal left
+        left = True
+
+    connection.subscriptions[msg["id"]] = leave
+    connection.send_result(msg["id"])
+    async for found in kayato.shelf.versions(msg["uri"]):
+        if left:
+            return
+        connection.send_message(websocket_api.event_message(msg["id"], found))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "kayato/logo", vol.Required("png"): vol.Any(None, vol.All(str, vol.Length(max=2_000_000)))})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def logo(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Another logo for all cards, a PNG in base64; None brings KAYATO's back."""
+    await _kayato(hass).set_logo(msg["png"])
+    connection.send_result(msg["id"])
+
+
 class CoverView(HomeAssistantView):
     """Hands a cover on. An <img> cannot sign in, so the address itself is the secret: it is random and made here only."""
 
@@ -143,29 +191,23 @@ class CoverView(HomeAssistantView):
     async def get(self, request: web.Request, key: str) -> web.Response:
         """Fetches the picture where it is."""
         try:
-            url = _kayato(self.hass).covers.url(key)
+            pictures = _kayato(self.hass).pictures
         except HomeAssistantError:
-            url = None
-        if not url:
             return web.Response(status=HTTPStatus.NOT_FOUND)
-        try:
-            async with asyncio.timeout(15), async_get_clientsession(self.hass).get(url) as r:
-                kind = r.content_type
-                if r.status != HTTPStatus.OK or kind not in ("image/jpeg", "image/png", "image/webp"):
-                    return web.Response(status=HTTPStatus.BAD_GATEWAY)
-                body = bytearray()
-                async for part in r.content.iter_chunked(65536):
-                    body += part
-                    if len(body) > MOST_BYTES:
-                        return web.Response(status=HTTPStatus.BAD_GATEWAY)
-        except (aiohttp.ClientError, TimeoutError):
+        if key in pictures.given:
+            return web.Response(body=pictures.given[key], content_type="image/png", headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
+        if not (known := pictures.known(key)):
+            return web.Response(status=HTTPStatus.NOT_FOUND)
+        if not (got := await pictures.get(*known)):
             return web.Response(status=HTTPStatus.BAD_GATEWAY)
-        return web.Response(body=bytes(body), content_type=kind, headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
+        # pictures of Discogs must not be kept for longer than six hours
+        age = 3600 if is_discogs(known[0]) else 86400
+        return web.Response(body=got[1], content_type=got[0], headers={"Cache-Control": f"private, max-age={age}", "X-Content-Type-Options": "nosniff"})
 
 
 @callback
 def register(hass: HomeAssistant) -> None:
     """Once for the life of Home Assistant."""
-    for command in (subscribe, do, search, players):
+    for command in (subscribe, do, search, players, stand, versions, logo):
         websocket_api.async_register_command(hass, command)
     hass.http.register_view(CoverView(hass))

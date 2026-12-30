@@ -4,10 +4,11 @@ import { Mesh, Place, mul, sub, dot, type V3 } from './mesh';
 import * as pl from './pl333';
 import { Motion, TIP, ease } from './motion';
 import { FAR, OVER, SIDE, SUN, eye_up, frame_in, lens, panes, type Frame } from './view';
+import { INK_GLSL, INK_PX, LOOKS, type Dye } from './ink';
 import { ROWS_GLSL, SURFACE_GLSL } from './surface.glsl';
 
-export type Slot = 'badge' | 'label' | 'under' | 'sticker' | 'strip';
-const SLOTS: Slot[] = ['badge', 'label', 'under', 'sticker', 'strip'];
+export type Slot = 'badge' | 'label' | 'under' | 'sticker' | 'strip' | 'ink' | 'ink_under';
+const SLOTS: Slot[] = ['badge', 'label', 'under', 'sticker', 'strip', 'ink', 'ink_under'];
 /// Parts of the model as the shader knows them.
 const DECK = 0, KNOBS = 1, YOKE = 2, DISC = 3, WAND = 4;
 
@@ -35,11 +36,18 @@ void main() {
 const SOLID = `${HEAD}precision highp sampler2D;
 ${SURFACE_GLSL}
 uniform int part;
-uniform sampler2D art, under, sticker, strip;
+uniform sampler2D art, under, sticker, strip, ink, ink_under;
 in vec3 p; in vec3 n; in vec3 local; flat in int skin;
 out vec4 result;
 void main() {
   vec3 m = normalize(n), see = normalize(p - u[EYE].xyz);
+  // clear vinyl: only what faces the eye, or its far side would count twice
+  float hides = 1.0;
+  if (part == 3 && u[SUN].w > 1.5 && u[SUN].w < 2.5) {
+    if (dot(m, see) > 0.05) { result = vec4(0.0); return; }
+    if (skin == Vinyl) hides = stain(ink, local, false).w;
+    if (skin == VinylUnder) hides = stain(ink_under, local, true).w;
+  }
   float light = reach(p + m * 0.7, hash2(gl_FragCoord.x, gl_FragCoord.y));
   vec3 c = vec3(0.0);
   if (part == 3 && u[MISC].w > 0.5) {
@@ -48,10 +56,10 @@ void main() {
     vec2 o[4] = vec2[4](vec2(-0.125, -0.375), vec2(0.375, -0.125), vec2(-0.375, 0.125), vec2(0.125, 0.375));
     for (int i = 0; i < 4; i++) {
       vec3 q = p + px * o[i].x + py * o[i].y;
-      c += colour(skin, q, m, normalize(q - u[EYE].xyz), local + lx * o[i].x + ly * o[i].y, light, art, under, sticker, strip, art, art) * 0.25;
+      c += colour(skin, q, m, normalize(q - u[EYE].xyz), local + lx * o[i].x + ly * o[i].y, light, art, under, sticker, strip, ink, ink_under) * 0.25;
     }
-  } else c = colour(skin, p, m, see, local, light, art, under, sticker, strip, art, art);
-  result = vec4(c, 1.0) * (part == 3 ? u[DISC].w : 1.0);
+  } else c = colour(skin, p, m, see, local, light, art, under, sticker, strip, ink, ink_under);
+  result = vec4(c, hides) * (part == 3 ? u[DISC].w : 1.0);
 }`;
 const NOTHING = `${HEAD}void main() {}`;
 const SHADE = `${HEAD}${PLACED}
@@ -71,9 +79,9 @@ void main() {
 const GLASS = `${HEAD}precision highp sampler2D;
 ${SURFACE_GLSL}
 uniform int part;
-uniform sampler2D badge, art;
+uniform sampler2D badge, art, ink;
 in vec3 p; out vec4 result;
-void main() { result = pane(part, p, normalize(p - u[EYE].xyz), badge, art, art); }`;
+void main() { result = pane(part, p, normalize(p - u[EYE].xyz), badge, art, ink); }`;
 const ALL = `${HEAD}void main() { gl_Position = vec4(vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 4.0 - 1.0, 0.0, 1.0); }`;
 const AGAIN = `${HEAD}uniform highp sampler2D lights; out vec4 result; void main() { result = texelFetch(lights, ivec2(gl_FragCoord.xy), 0); }`;
 const FINISH = `${HEAD}uniform highp sampler2D lights; out vec4 result;
@@ -138,6 +146,9 @@ export class Stage {
   private was: Float32Array | null = null;
   private kept = false;
   private changed = true;
+  /// How the record is coloured: 0 black, 1 in a colour, 2 one can look through it, 3 a picture.
+  private stained = 0;
+  private painter: Program | null = null;
   private knobs = '';
   private there = 0;
   private readonly samples: number;
@@ -210,18 +221,57 @@ export class Stage {
   /// Lays a picture on the model.
   picture(slot: Slot, from: ImageBitmap | HTMLCanvasElement | ImageData): void {
     const gl = this.gl, old = this.art.get(slot), t = gl.createTexture()!;
-    if (old) gl.deleteTexture(old);
+    if (old && ![...this.art].some(([s, o]) => s !== slot && o === old)) gl.deleteTexture(old);
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, from as TexImageSource);
     gl.generateMipmap(gl.TEXTURE_2D);
+    this.finer();
+    this.art.set(slot, t);
+    this.changed = true;
+  }
+  private finer(): void {
+    const gl = this.gl;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     if (this.aniso) gl.texParameterf(gl.TEXTURE_2D, this.aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
-    this.art.set(slot, t);
+  }
+
+  /// Paints the vinyl; without a colour it is black. The pictures of a picture disc come as pictures for `ink` and `ink_under`.
+  dye(d: Dye | null, rim: number): void {
     this.changed = true;
+    this.stained = !d ? 0 : d.look === 'picture' ? 3 : d.clear ? 2 : 1;
+    if (!d || d.look === 'picture' || !d.inks.length) return;
+    const gl = this.gl, t = gl.createTexture()!, fbo = gl.createFramebuffer()!, p = this.painter ??= new Program(gl, ALL, `${HEAD}${INK_GLSL}`);
+    p.check();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texStorage2D(gl.TEXTURE_2D, Math.log2(INK_PX) + 1, gl.SRGB8_ALPHA8, INK_PX, INK_PX);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    gl.viewport(0, 0, INK_PX, INK_PX);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.useProgram(p.id);
+    gl.uniform4fv(p.at('inks'), new Float32Array(24).map((_, i) => { const v = d.inks[i >> 2]?.[i % 4] ?? 0; return i % 4 === 3 ? v : v / 255; }));
+    gl.uniform1i(p.at('look'), LOOKS.indexOf(d.look));
+    gl.uniform1i(p.at('under'), LOOKS.indexOf(d.under));
+    gl.uniform1i(p.at('count'), d.inks.length);
+    gl.uniform1i(p.at('base'), d.base);
+    gl.uniform1ui(p.at('seed'), d.seed ?? 1);
+    gl.uniform1f(p.at('rim'), rim);
+    gl.bindVertexArray(this.empty);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.deleteFramebuffer(fbo);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    this.finer();
+    // through the vinyl both sides have the same colours
+    for (const s of ['ink', 'ink_under'] as const) { const old = this.art.get(s); if (old && old !== this.art.get(s === 'ink' ? 'ink_under' : 'ink')) gl.deleteTexture(old); }
+    this.art.set('ink', t);
+    this.art.set('ink_under', t);
   }
 
   private field(w: number, h: number): Field {
@@ -265,7 +315,7 @@ export class Stage {
     row(l.up, l.cy);
     row(l.ahead, l.k);
     rows.push(Math.round(f.w * f.res), Math.round(f.h * f.res), m.spin, 0);
-    row(SUN, 0);
+    row(SUN, this.stained);
     rows.push(0.0085, 0.0085, 0.0085, 1);
     // the groove under the raised needle
     const over = m.record !== 0 && m.act === 'none' && r < outer + 2 && r > inner - 4, d = sub(pl.needle(m.yaw), [pl.HUB_X, 0, pl.HUB_Z]);
@@ -319,13 +369,15 @@ export class Stage {
     gl.bindVertexArray(m.way);
     gl.drawArrays(gl.TRIANGLES, 0, m.corners);
   }
-  private surfaces(rows: Float32Array, label: WebGLTexture, under: WebGLTexture): void {
+  private surfaces(rows: Float32Array, label: WebGLTexture, under: WebGLTexture, ink: WebGLTexture, ink_under: WebGLTexture): void {
     this.use(this.solid, rows);
     this.maps(this.solid);
     this.bind(this.solid, 'art', 2, label);
     this.bind(this.solid, 'under', 3, under);
     this.bind(this.solid, 'sticker', 4, this.art.get('sticker')!);
     this.bind(this.solid, 'strip', 5, this.art.get('strip')!);
+    this.bind(this.solid, 'ink', 6, ink);
+    this.bind(this.solid, 'ink_under', 7, ink_under);
   }
   private maps(p: Program): void {
     this.bind(p, 'map', 0, this.map.texture, this.map.soft);
@@ -374,6 +426,7 @@ export class Stage {
     const rows = this.look(m, f, res < 1.6 && this.options.samples > 2), shows = rows[35], still = this.same(rows) && !this.changed;
     this.changed = false;
     const label = this.art.get(m.back ? 'under' : 'label')!, under = this.art.get(m.back ? 'label' : 'under')!;
+    const ink = this.art.get(m.back ? 'ink_under' : 'ink')!, ink_under = this.art.get(m.back ? 'ink' : 'ink_under')!;
 
     if (!still) {
       this.kept = false;
@@ -388,7 +441,7 @@ export class Stage {
       for (let i = 0; i < 5; i++) if (!(i === DISC && shows < 0.5)) this.part(this.shade, i);
     } else if (!this.kept) { // it stood still once: from now on it pays
       this.begin();
-      this.surfaces(rows, label, under);
+      this.surfaces(rows, label, under, ink, ink_under);
       this.part(this.solid, DECK);
       this.part(this.solid, KNOBS);
       this.end(this.keep!);
@@ -410,14 +463,14 @@ export class Stage {
       this.part(this.mask, KNOBS);
       gl.colorMask(true, true, true, true);
     }
-    this.surfaces(rows, label, under);
+    this.surfaces(rows, label, under, ink, ink_under);
     if (!this.kept) { this.part(this.solid, DECK); this.part(this.solid, KNOBS); }
     this.part(this.solid, YOKE);
     this.part(this.solid, WAND);
     // the record comes last: it may be half clear
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     if (shows > 0) {
-      if (shows < 1) gl.enable(gl.BLEND);
+      if (shows < 1 || this.stained === 2) gl.enable(gl.BLEND);
       this.part(this.solid, DISC);
     }
     // the cover's panes, the farthest from the eye first
@@ -427,6 +480,7 @@ export class Stage {
     this.maps(this.glass);
     this.bind(this.glass, 'badge', 2, this.art.get('badge')!);
     this.bind(this.glass, 'art', 3, label);
+    this.bind(this.glass, 'ink', 4, ink);
     gl.bindVertexArray(this.empty);
     const eye: V3 = [rows[0], rows[1], rows[2]], ahead: V3 = [rows[12], rows[13], rows[14]];
     const order = panes(pl.LID_OPEN * ease(m.lid)).map((p, i) => ({ i, far: dot(sub([0, 1, 2].map((j) => p.at[j] + mul(p.u, p.long / 2)[j] + mul(p.w, p.wide / 2)[j]) as V3, eye), ahead) }));

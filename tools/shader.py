@@ -48,8 +48,9 @@ for line in s.split("\n"):
 s = "\n".join(out)
 s = re.sub(r"\b(in)\b(?=[ ,.)])", "inn", s) if re.search(r"vec2 in\b", s) else s
 s = re.sub(r"\bout\b", "outward", s)
-# GLSL cannot choose between pictures in an expression; the card has no coloured vinyl yet, so both inks are the same
-s = re.sub(r"skin == (?:Vinyl|Label) \? ink : ink_under", "ink", s)
+# GLSL cannot choose between pictures in an expression
+s = re.sub(r"stain\(skin == (Vinyl|Label) \? ink : ink_under, ([^;]*?)\)(\.xyz)?;", r"(skin == \1 ? stain(ink, \2) : stain(ink_under, \2))\3;", s)
+assert "ink : ink_under" not in s
 s = re.sub(r"label_print\(skin == Label \? art : under, ([^;]*)\);", r"skin == Label ? label_print(art, \1) : label_print(under, \1);", s)
 head = """uniform vec4 u[ROWS];
 uniform highp sampler2D raw_map;

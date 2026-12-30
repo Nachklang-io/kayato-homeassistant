@@ -2,10 +2,9 @@
 
 *[English](README.md)*
 
-Ein Plattenspieler und ein Verstärker auf deinem Dashboard. Du legst eine Platte auf, senkst die Nadel, und die Musik kommt
-aus deinen Lautsprechern, zum Beispiel ein Spotify-Album auf Sonos. Den Ton spielt [Music Assistant](https://www.music-assistant.io).
+Ein Plattenspieler auf deinem Dashboard. Du legst eine Platte auf, senkst die Nadel, und die Musik kommt aus deinen Lautsprechern, zum Beispiel ein Spotify-Album auf Sonos. Den Ton spielt [Music Assistant](https://www.music-assistant.io).
 
-![Plattenspieler PL-333 und Verstärker A-676 auf einem Dashboard](docs/kayato.png)
+![Plattenspieler PL-333, seine Bedienkarte und der Plattenständer auf einem Dashboard](docs/kayato.png)
 
 Das ist ein **Prototyp**. Er teilt sein 3D-Modell mit [KAYATO](https://github.com/Nachklang-io/kayato-stereo) für den Mac,
 braucht aber keinen Mac.
@@ -22,23 +21,48 @@ braucht aber keinen Mac.
    und den Typ *Integration* eintragen.
 2. *KAYATO* herunterladen und Home Assistant neu starten.
 3. *Einstellungen → Geräte & Dienste → Integration hinzufügen → KAYATO*. Lautsprecher und höchste Lautstärke wählen.
-4. Die Seite im Browser neu laden, ein Dashboard bearbeiten und die Karte *KAYATO* hinzufügen. Am schönsten ist sie über die ganze Breite.
+4. Die Seite im Browser neu laden, ein Dashboard bearbeiten und die Karten *KAYATO*, *KAYATO Control* und
+   *KAYATO Covers* hinzufügen, alle oder nur einzelne.
 
 Unter *Ressourcen* muss nichts eingetragen werden.
 
-## Bedienung
+## Die Karten
+
+Alle, die das Dashboard öffnen, sehen auf jeder Karte dieselbe Platte, dieselbe Nadel und dieselbe Lautstärke.
+
+**KAYATO** (`kayato-card`) ist der Plattenspieler selbst.
 
 | Wo | Was geschieht |
 |---|---|
-| Plattenteller | Platte auswählen; liegt eine auf: Titel, umdrehen, abnehmen |
+| Plattenteller | Platte auswählen; liegt eine auf: Titel, umdrehen, abnehmen, Pressung, Vinylfarbe |
 | Tonarm | am Kopf nehmen und irgendwo absenken, am Anfang eines Titels rastet er ein |
-| PLAY/STOP | die Automatik führt den Arm hin und zurück |
-| ARM ELEVATION | hebt und senkt den Arm an Ort und Stelle |
+| PLAY/STOP, ARM ELEVATION, SPEED | funktionieren wie am echten Gerät |
 | Fläche neben dem Teller | schließt die Haube; ein Klick auf das geschlossene Gerät öffnet sie |
-| POWER, VOLUME, INPUT SELECTOR, SPEAKERS | funktionieren; Musik klingt, wenn der Eingang auf PHONO steht |
 | LYRICS, YT SEARCH, TITLE, COVERS | im Web suchen, den Namen aufs Etikett drucken, Platte auswählen |
 
-Alle, die das Dashboard öffnen, sehen dieselbe Platte, dieselbe Nadel und dieselbe Lautstärke.
+**KAYATO Control** (`kayato-control-card`) hat dieselben Bedienelemente als große Tasten, für Wandtablet und Handy. Der Balken
+ist die Plattenseite: Tippe oder ziehe die Nadel an eine andere Stelle. `logo`, `keys` und `volume` lassen sich ausschalten.
+
+**KAYATO Covers** (`kayato-covers-card`) ist ein Plattenständer mit den zuletzt gespielten Platten und deiner Bibliothek. Du
+blätterst durch Wischen, mit dem Mausrad oder den Pfeiltasten. Ein Tipp auf die vorderste Hülle dreht sie um, ein **Doppeltipp**
+macht aus dem Ständer ein Karussell und zurück. `view: stand` oder `carousel` legt den Anfang fest, `library: false` zeigt nur
+gespielte Platten.
+
+### Pressungen und Farben
+
+KAYATO sucht zu einem Album die echte Platte: Cover und Rückseite, Mittelbilder, welche Titel auf welcher Seite sind und die
+Farbe des Vinyls. *Pressung* zeigt alle gefundenen, und deine Wahl bleibt gespeichert. *Vinylfarbe* setzt die Farbe von Hand.
+
+Dafür werden [MusicBrainz](https://musicbrainz.org) und das [Cover Art Archive](https://coverartarchive.org) nach Album und
+Künstler gefragt. Mit deinem eigenen, kostenlosen Schlüssel für [Discogs](https://www.discogs.com/settings/developers) werden
+viel mehr Pressungen, farbiges Vinyl und Picture Discs gefunden. Trage ihn unter *Einstellungen → Geräte & Dienste → KAYATO →
+Konfigurieren* ein; dort lässt sich die Suche auch ganz abschalten. Bilder von Discogs bleiben nur einige Stunden im
+Arbeitsspeicher und kommen nie auf die Platte.
+
+### Eigenes Logo
+
+Das Zahnrad auf einer Karte ersetzt das KAYATO-Logo durch deines, auf Plattenspieler, Bedienkarte und Ständer. Am besten ist
+ein PNG oder SVG mit etwa 1040 × 160 Pixeln und durchsichtigem Grund. Das kann nur ein Administrator von Home Assistant.
 
 ### Nadel und Ton
 
@@ -58,15 +82,24 @@ quality: auto   # auto, high, low
 figures: false  # Messwerte zeigen
 ```
 
-## Automationen
+## Entitäten und Automationen
 
-Aktionen: `kayato.put_record` (`search` oder `uri`), `start`, `stop`, `cue`, `turn_over`, `take_off`, `power`, `cover`,
-`choose_player`. Sensoren: der Plattenspieler (mit Platte, Seite und Titel) und *Nadel bis Ton*.
+Jedes Bedienelement ist eine Entität und lässt sich auf jeder anderen Karte und in Automationen verwenden.
+
+| Entität | |
+|---|---|
+| Mediaplayer | der ganze Plattenspieler: Start, Pause (hebt den Arm), Stopp, weiter, zurück, Lautstärke, Lautsprecher |
+| Schalter | Start/Stopp, Tonarmlift, Name auf dem Etikett |
+| Abdeckung | Haube |
+| Auswahl | Drehzahl, Seite, Titel, Lautsprecher |
+| Zahlen | Stellung des Tonarms (Prozent der Seite), Lautstärke |
+| Tasten | umdrehen, abnehmen, nächster Titel, voriger Titel, Jetzt höre ich es |
+| Sensoren | Plattenspieler (ruht, spielt, angehoben …) und Nadel bis Ton |
+
+Aktionen: `kayato.put_record` (`search` oder `uri`), `start`, `stop`, `cue`, `turn_over`, `take_off`, `cover`, `choose_player`.
 
 ```yaml
 actions:
-  - action: kayato.power
-    data: { "on": true }
   - action: kayato.put_record
     data: { search: "Kind of Blue Miles Davis" }
   - action: kayato.start
@@ -76,8 +109,8 @@ actions:
 
 - Die Warteschlange des gewählten Players wird ersetzt, sobald die Nadel aufsetzt; Zufall und Wiederholung werden dort ausgeschaltet.
 - 45 bei einem Album dreht den Teller schneller, nicht die Musik: Ein Player kann die Tonhöhe nicht ändern.
-- Bass, Höhen, Balance, Loudness, REC SELECTOR, Phono-Wähler, NOISE und ein zweites Lautsprecherpaar haben noch keine Funktion.
-- Ein Album wird nach Laufzeit auf Seiten verteilt; das kann von der echten Platte abweichen.
+- NOISE hat noch keine Funktion.
+- Wird keine echte Pressung mit ihren Seiten gefunden, wird ein Album nach Laufzeit auf Seiten verteilt.
 - Die Seiten spielen ohne Knistern und ohne die Pausen zwischen den Titeln.
 
 ## Entwicklung

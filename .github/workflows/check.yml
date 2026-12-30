@@ -32,4 +32,4 @@ jobs:
       - run: npm ci && npm run check && npm test
         working-directory: card
       - name: The built card belongs to its source
-        run: node card/build.mjs --script && git diff --exit-code custom_components
+        run: node card/build.mjs && git diff --exit-code custom_components

@@ -6,12 +6,11 @@ from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import EntityCategory, UnitOfTime
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from . import Kayato, KayatoEntry
-from .const import DOMAIN
+from . import KayatoEntry
+from .entity import LETTERS, Part
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: KayatoEntry, add: AddConfigEntryEntitiesCallback) -> None:
@@ -19,29 +18,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: KayatoEntry, add: AddCon
     add([Turntable(entry), Delay(entry)])
 
 
-class _Part(SensorEntity):
-    _attr_has_entity_name = True
-    _attr_should_poll = False
-
-    def __init__(self, entry: KayatoEntry) -> None:
-        self.kayato: Kayato = entry.runtime_data
-        self._attr_translation_key = self.key
-        self._attr_unique_id = f"{entry.entry_id}_{self.key}"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)}, name="KAYATO", manufacturer="KAYATO", model="PL-333, A-676", entry_type=DeviceEntryType.SERVICE)
-        self._was: Any = None
-
+class _Part(Part, SensorEntity):
     key = ""
 
-    async def async_added_to_hass(self) -> None:
-        """Follows the stack."""
-        self.async_on_remove(self.kayato.watch(self._news))
+    def __init__(self, entry: KayatoEntry) -> None:
+        super().__init__(entry, self.key)
 
-    @callback
-    def _news(self) -> None:
-        now = (self.native_value, self.extra_state_attributes)
-        if now != self._was:
-            self._was = now
-            self.async_write_ha_state()
+    def look(self) -> Any:
+        """Value and attributes."""
+        return self.native_value, self.extra_state_attributes
 
 
 class Turntable(_Part):
@@ -63,7 +48,7 @@ class Turntable(_Part):
         s, side = self.kayato.stack, self.kayato.stack.groove()
         if not s.record or not side:
             return {}
-        return {"record": s.record.name, "artist": s.record.artist, "side": "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[s.side % 26], "title": side.cuts[side.find(s.place())[0]].title if s.phase == "play" else None}
+        return {"record": s.record.name, "artist": s.record.artist, "side": LETTERS[s.side % 26], "title": side.cuts[side.find(s.place())[0]].title if s.phase == "play" else None}
 
 
 class Delay(_Part):

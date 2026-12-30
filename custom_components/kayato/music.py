@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import hashlib
-import secrets
-from collections import OrderedDict
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntryState
@@ -14,43 +12,31 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN, MUSIC
-from .record import Record, Track, press
+from .finder import Ask
+from .pictures import Pictures
+from .record import Track
 from .stack import Report
 
 if TYPE_CHECKING:
     from music_assistant_client import MusicAssistantClient
 
 
-class Covers:
-    """Addresses of the pictures that cards may fetch through Home Assistant. Only pictures that were found get one."""
+@dataclass
+class Album:
+    """An album with everything that its source knows of it."""
 
-    def __init__(self) -> None:
-        """No pictures yet."""
-        self._salt = secrets.token_hex(16)
-        self._urls: OrderedDict[str, str] = OrderedDict()
-
-    def path(self, url: str | None) -> str | None:
-        """The address for a card."""
-        if not url or not url.startswith(("http://", "https://")):
-            return None
-        key = hashlib.sha256((self._salt + url).encode()).hexdigest()[:32]
-        self._urls[key] = url
-        self._urls.move_to_end(key)
-        while len(self._urls) > 1000:
-            self._urls.popitem(last=False)
-        return f"/api/{DOMAIN}/cover/{key}"
-
-    def url(self, key: str) -> str | None:
-        """The picture's own address."""
-        return self._urls.get(key)
+    uri: str
+    year: int | None
+    image: str | None
+    ask: Ask
 
 
 class Music:
     """The titles come from any source of Music Assistant and sound on any of its players."""
 
-    def __init__(self, hass: HomeAssistant, covers: Covers) -> None:
+    def __init__(self, hass: HomeAssistant, pictures: Pictures) -> None:
         """Nothing is connected before it is needed: Music Assistant may start later."""
-        self.hass, self.covers = hass, covers
+        self.hass, self.pictures = hass, pictures
         self._sides: dict[str, list[str]] = {}
 
     @property
@@ -169,7 +155,7 @@ class Music:
         artists = getattr(a, "artists", None) or []
         return {
             "uri": a.uri, "name": a.name, "artist": ", ".join(x.name for x in artists), "year": getattr(a, "year", None),
-            "image": self.covers.path(self.mass.get_media_item_image_url(a)),
+            "image": self.pictures.path(self.mass.get_media_item_image_url(a)),
         }
 
     async def search(self, words: str, limit: int = 30) -> list[dict[str, Any]]:
@@ -186,15 +172,21 @@ class Music:
             out.setdefault(album["uri"], album)
         return list(out.values())
 
-    async def press(self, uri: str) -> Record:
-        """An album as a record."""
-        album = await self.mass.music.get_item_by_uri(uri)
-        if album.media_type != "album":
+    async def album(self, uri: str) -> Album:
+        """An album with its titles."""
+        from music_assistant_models.enums import AlbumType, ExternalID  # noqa: PLC0415
+
+        a = await self.mass.music.get_item_by_uri(uri)
+        if a.media_type != "album":
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_album")
-        tracks = await self.mass.music.get_album_tracks(album.item_id, album.provider)
-        tracks = sorted((t for t in tracks if getattr(t, "available", True)), key=lambda t: (t.disc_number or 0, t.track_number or 0))
-        artist = ", ".join(a.name for a in album.artists)
-        try:
-            return press(uri, album.name, artist, self.mass.get_media_item_image_url(album), [Track(t.uri, t.name, float(t.duration or 0)) for t in tracks])
-        except ValueError as e:
-            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_titles") from e
+        tracks = await self.mass.music.get_album_tracks(a.item_id, a.provider)
+        tracks = sorted((t for t in tracks if getattr(t, "available", True) and t.duration), key=lambda t: (t.disc_number or 0, t.track_number or 0))
+        if not tracks:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_titles")
+        songs = [Track(t.uri, t.name, float(t.duration)) for t in tracks]
+        spotify = next((m.item_id for m in a.provider_mappings if m.provider_domain == "spotify"), "")
+        codes = dict(a.external_ids)
+        return Album(uri, a.year, self.mass.get_media_item_image_url(a), Ask(
+            a.name, ", ".join(x.name for x in a.artists), songs, a.album_type == AlbumType.SINGLE and len(songs) <= 4,
+            f"https://open.spotify.com/album/{spotify}" if spotify else "", codes.get(ExternalID.BARCODE, ""), codes.get(ExternalID.MB_ALBUM, ""), codes.get(ExternalID.MB_RELEASEGROUP, ""),
+        ))

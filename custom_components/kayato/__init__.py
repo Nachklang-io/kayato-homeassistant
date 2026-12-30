@@ -1,8 +1,10 @@
-"""KAYATO: a hi-fi stack on the dashboard that plays records through Music Assistant."""
+"""KAYATO: a turntable on the dashboard that plays records through Music Assistant."""
 
 from __future__ import annotations
 
+import logging
 import time
+from base64 import b64decode
 from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
@@ -16,42 +18,80 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.core import Event, HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
-from . import api
-from .const import CONF_LIMIT, CONF_PLAYER, DOMAIN, FILES, MUSIC
-from .music import Covers, Music
+from . import api, look
+from .const import CONF_ARCHIVES, CONF_KEY, CONF_LIMIT, CONF_PLAYER, DOMAIN, FILES, MUSIC
+from .finder import Finder
+from .music import Music
+from .pictures import Pictures
+from .shelf import STORE, Shelf
 from .stack import Stack
 
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.BUTTON, Platform.COVER, Platform.MEDIA_PLAYER, Platform.NUMBER, Platform.SELECT, Platform.SENSOR, Platform.SWITCH]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+_LOGGER = logging.getLogger(__name__)
 type KayatoEntry = ConfigEntry[Kayato]
 
 
 class Kayato:
-    """The stack with everything around it."""
+    """The turntable with everything around it."""
 
     def __init__(self, hass: HomeAssistant, entry: KayatoEntry) -> None:
         """Nothing sounds yet."""
-        self.hass, self.covers = hass, Covers()
-        self.music = Music(hass, self.covers)
+        self.hass, self.entry = hass, entry
+        session = async_get_clientsession(hass)
+        self.pictures = Pictures(session)
+        self.music = Music(hass, self.pictures)
+        self.shelf = Shelf(self.music, Finder(session, self.pictures, lambda: entry.options.get(CONF_KEY, "").strip()), self.pictures, self._found, lambda: entry.options.get(CONF_ARCHIVES, True))
         self.stack = Stack(self.music, time.time, self._changed, entry.options.get(CONF_LIMIT, 60) / 100)
         self._store: Store[dict[str, Any]] = Store(hass, 1, DOMAIN)
+        self._sleeves: Store[dict[str, Any]] = Store(hass, 1, STORE)
+        self._logos: Store[dict[str, str]] = Store(hass, 1, f"{DOMAIN}.logo")
+        self.logo: str | None = None
         self._watchers: list[Callable[[], None]] = []
         self._first = entry.options.get(CONF_PLAYER)
         self._was: dict[str, Any] | None = None
 
     async def start(self) -> None:
         """Puts back what was on the turntable."""
+        if sleeves := await self._sleeves.async_load():
+            self.shelf.restore(sleeves)
+        if logo := await self._logos.async_load():
+            self.logo = self.pictures.give(b64decode(logo["png"]))
         if data := await self._store.async_load():
             self.stack.restore(data)
         else:
             self.stack.player = self._first
         if self.stack.player and (level := self.music.level(self.stack.player)) is not None:
             self.stack.volume = level
+
+    @callback
+    def _found(self, uri: str) -> None:
+        """Something about an album is new."""
+        self._sleeves.async_delay_save(self.shelf.saved, 5)
+        if self.stack.record and self.stack.record.uri == uri:
+            self.hass.async_create_task(self._anew(uri))
+        self._changed()
+
+    async def _anew(self, uri: str) -> None:
+        try:
+            record = await self.shelf.again(uri)
+        except Exception as e:  # noqa: BLE001  Music Assistant is away: the record stays as it is
+            _LOGGER.debug("%s", e)
+            return
+        if record:
+            self.stack.press_anew(record)
+
+    @callback
+    def tend(self, _now: Any = None) -> None:
+        """Asks anew for what is seen and has become too old."""
+        if self._watchers:
+            self.shelf.tend(self.stack.record and self.stack.record.uri)
 
     @callback
     def _changed(self) -> None:
@@ -72,12 +112,45 @@ class Kayato:
         """For the cards."""
         state = self.stack.state()
         if state["record"] and self.stack.record:
-            state["record"]["image"] = self.covers.path(self.stack.record.image)
+            r = self.stack.record
+            state["record"] |= {"image": self.pictures.path(r.image), **self.shelf.worn(r.uri, self.stack.side >> 1, r.size)}
+        state["shelf"], state["logo"] = self.shelf.count, self.logo
         return state
+
+    async def stand(self, library: bool) -> list[dict[str, Any]]:
+        """The sleeves in the stand: those put on last, and behind them the library."""
+        self.shelf.tend()
+        row = [self.shelf.show(s) for s in self.shelf.row()]
+        if library:
+            there = {(s["name"].lower(), s["artist"].lower(), s["year"]) for s in row} | {s["uri"] for s in row}
+            for a in await self.music.search("", 200):
+                if a["uri"] in there or (a["name"].lower(), a["artist"].lower(), a["year"]) in there:
+                    continue
+                known = self.shelf.sleeves.get(a["uri"])
+                row.append(self.shelf.show(known) if known else {
+                    **{k: a[k] for k in ("uri", "name", "artist", "year")}, "size": 30, "pages": [a["image"]] if a["image"] else [], "pick": "", "discogs": "", "busy": False, "played": False,
+                })
+        return row
+
+    async def set_logo(self, png: str | None) -> None:
+        """Another logo on everything; None brings KAYATO's back."""
+        if png is None:
+            self.logo = None
+            await self._logos.async_remove()
+        else:
+            try:
+                data = b64decode(png, validate=True)
+            except ValueError:
+                data = b""
+            if not data or not await self.hass.async_add_executor_job(look.is_logo, data):
+                raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_logo")
+            self.logo = self.pictures.give(data)
+            await self._logos.async_save({"png": png})
+        self._changed()
 
     async def put(self, uri: str) -> None:
         """Fetches an album and lays it on."""
-        self.stack.put(await self.music.press(uri))
+        self.stack.put(await self.shelf.record(uri))
 
     async def put_words(self, words: str) -> None:
         """Lays on the first album that is found."""
@@ -96,7 +169,9 @@ class Kayato:
     async def close(self) -> None:
         """Silence."""
         await self.stack.close()
+        await self.shelf.close()
         await self._store.async_save(self.stack.saved())
+        await self._sleeves.async_save(self.shelf.saved())
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -123,14 +198,13 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     service("start", lambda k, d: k.stack.start())
     service("stop", lambda k, d: k.stack.stop())
     service("cue", lambda k, d: k.stack.set_cue(d["up"]), {vol.Required("up"): cv.boolean})
-    service("power", lambda k, d: k.stack.set_power(d["on"]), {vol.Required("on"): cv.boolean})
     service("cover", lambda k, d: k.stack.set_lid(d["open"]), {vol.Required("open"): cv.boolean})
     service("choose_player", lambda k, d: k.choose(d["entity_id"]), {vol.Required("entity_id"): cv.entity_id})
     return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: KayatoEntry) -> bool:
-    """Sets the stack up."""
+    """Sets the turntable up."""
     if not hass.config_entries.async_loaded_entries(MUSIC):
         raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key="no_music_assistant")
     kayato = Kayato(hass, entry)
@@ -152,6 +226,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: KayatoEntry) -> bool:
 
     listen()
     entry.async_on_unload(async_track_time_interval(hass, listen, timedelta(seconds=10)))
+    entry.async_on_unload(async_track_time_interval(hass, kayato.tend, timedelta(minutes=20)))
+    kayato.shelf.tend(kayato.stack.record and kayato.stack.record.uri)
     entry.async_on_unload(lambda: heard["stop"] and heard["stop"]())
 
     async def stop(_event: Event) -> None:
@@ -165,16 +241,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: KayatoEntry) -> bool:
 
 async def _options(hass: HomeAssistant, entry: KayatoEntry) -> None:
     entry.runtime_data.stack.limit = entry.options.get(CONF_LIMIT, 60) / 100
+    entry.runtime_data.shelf.forget()
+    entry.runtime_data.shelf.tend(entry.runtime_data.stack.record and entry.runtime_data.stack.record.uri)
     entry.runtime_data.stack.say("")
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: KayatoEntry) -> bool:
-    """Takes the stack away."""
+    """Takes the turntable away."""
     if done := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         await entry.runtime_data.close()
     return done
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: KayatoEntry) -> None:
-    """Forgets the record too."""
+    """Forgets the records too."""
     await Store(hass, 1, DOMAIN).async_remove()
+    await Store(hass, 1, STORE).async_remove()
+    await Store(hass, 1, f"{DOMAIN}.logo").async_remove()

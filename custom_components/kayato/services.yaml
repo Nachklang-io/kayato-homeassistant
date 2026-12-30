@@ -18,12 +18,6 @@ cue:
       required: true
       selector:
         boolean:
-power:
-  fields:
-    "on":
-      required: true
-      selector:
-        boolean:
 cover:
   fields:
     open:
