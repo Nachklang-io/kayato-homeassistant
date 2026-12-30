@@ -1,0 +1,70 @@
+/// Looking at the model: the eye, the picture's frame and the panes of the dust cover; from src/scene/view.blood and
+/// src/tt/motion.blood of KAYATO.
+import { add, cross, dot, mul, sub, unit, type V3 } from './mesh';
+import { DEEP, FEET, FOOT_IN, FRONT, LID, LID_OPEN, PT, STRIP, WIDE } from './pl333';
+import { ease } from './motion';
+
+/// How far the eye stands from the front edge, in millimetres.
+export const FAR = 1500;
+/// Width of the picture in points: the cover swings towards the eye and then stands out on both sides.
+export const ACROSS = 1300;
+/// A picture's size in points, where the front edge lies in it, and its pixels per point.
+export interface Frame { w: number; h: number; edge: number; res: number }
+export interface Lens { eye: V3; right: V3; up: V3; ahead: V3; cx: number; cy: number; k: number }
+
+export function lens(up: number, f: Frame): Lens {
+  const s = Math.sin((up * Math.PI) / 180), c = Math.cos((up * Math.PI) / 180), ahead: V3 = [0, -s, -c];
+  return { eye: sub([WIDE / 2, 0, DEEP], mul(ahead, FAR)), right: [1, 0, 0], up: [0, c, -s], ahead, cx: (f.w / 2) * f.res, cy: f.edge * f.res, k: PT * f.res };
+}
+/// Where a point of the model lies in the picture, in points.
+export function spot(up: number, f: Frame, at: V3): [number, number] {
+  const l = lens(up, f), r = sub(at, l.eye), q = (FAR / dot(r, l.ahead)) * l.k;
+  return [(l.cx + dot(r, l.right) * q) / f.res, (l.cy - dot(r, l.up) * q) / f.res];
+}
+/// Where a place in the picture lies on the level plane `high`; for a hand that points at the platter.
+export function ground(up: number, f: Frame, x: number, y: number, high: number): V3 {
+  const l = lens(up, f);
+  const d = add(add(mul(l.ahead, FAR), mul(l.right, (x * f.res - l.cx) / l.k)), mul(l.up, (l.cy - y * f.res) / l.k));
+  return add(l.eye, mul(d, (high - l.eye[1]) / d[1]));
+}
+
+/// One pane of the dust cover: a corner, two sides, and which way it faces.
+export interface Pane { at: V3; u: V3; w: V3; long: number; wide: number; n: V3 }
+export function panes(lid: number): Pane[] {
+  const s = Math.sin((lid * Math.PI) / 180), c = Math.cos((lid * Math.PI) / 180);
+  const ex: V3 = [1, 0, 0], run: V3 = [0, s, c], up: V3 = [0, c, -s], o: V3 = [0.6, 0.3, 0.6], long = WIDE - 1.2, deep = DEEP - STRIP - 1.6;
+  return [
+    { at: add(o, mul(up, LID)), u: ex, w: run, long, wide: deep, n: up },
+    { at: add(o, mul(run, deep)), u: ex, w: up, long, wide: LID, n: run },
+    { at: o, u: ex, w: up, long, wide: LID, n: run },
+    { at: o, u: run, w: up, long: deep, wide: LID, n: ex },
+    { at: add(o, mul(ex, long)), u: run, w: up, long: deep, wide: LID, n: ex },
+  ];
+}
+/// How far the cover reaches above the plinth's front edge in a picture, in points.
+function cover_top(up: number, lid: number): number {
+  const f: Frame = { w: ACROSS, h: 0, edge: 0, res: 1 };
+  let top = 0;
+  for (const p of panes(lid)) {
+    const u = mul(p.u, p.long), w = mul(p.w, p.wide);
+    for (const q of [p.at, add(p.at, u), add(p.at, w), add(add(p.at, u), w)]) top = Math.max(top, -spot(up, f, q)[1]);
+  }
+  return top;
+}
+/// From where the turntable is seen, in degrees above: straight from the front with the cover shut, from above with it open.
+export const eye_up = (lid: number): number => 46 * ease(lid);
+/// The picture's frame: as high as the unit is just now, down to the ground that its feet stand on.
+export function frame(lid: number): Frame {
+  const up = eye_up(lid), f: Frame = { w: ACROSS, h: 0, edge: cover_top(up, LID_OPEN * ease(lid)) + 6, res: 1 };
+  f.h = Math.floor(spot(up, f, [WIDE / 2, -FRONT - FEET, DEEP - FOOT_IN])[1] - 0.5);
+  return f;
+}
+/// The most room the picture needs while the cover swings, in points.
+export const MOST = Math.max(...Array.from({ length: 21 }, (_, i) => frame(i / 20).h));
+/// The same view in a picture that is `high` points high and ends at the same ground.
+export function frame_in(lid: number, high: number, res: number): Frame { const f = frame(lid); return { w: f.w, h: high, edge: high - f.h + f.edge, res }; }
+
+/// The main light, high on the left in front, and the axes of its shadow map.
+export const SUN = unit([-0.42, 0.82, 0.39]);
+export const SIDE = unit(cross([0, 0, 1], SUN));
+export const OVER = cross(SUN, SIDE);

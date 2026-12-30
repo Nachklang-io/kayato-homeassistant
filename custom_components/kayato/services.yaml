@@ -1,0 +1,40 @@
+put_record:
+  fields:
+    search:
+      example: Kind of Blue Miles Davis
+      selector:
+        text:
+    uri:
+      example: library://album/12
+      selector:
+        text:
+take_off:
+turn_over:
+start:
+stop:
+cue:
+  fields:
+    up:
+      required: true
+      selector:
+        boolean:
+power:
+  fields:
+    "on":
+      required: true
+      selector:
+        boolean:
+cover:
+  fields:
+    open:
+      required: true
+      selector:
+        boolean:
+choose_player:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: music_assistant
+          domain: media_player

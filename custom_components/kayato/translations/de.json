@@ -1,0 +1,143 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "KAYATO",
+        "description": "Wähle den Player, an dem der Verstärker hängt. Er lässt sich auf der Karte jederzeit wechseln.",
+        "data": {
+          "player": "Lautsprecher",
+          "volume_limit": "Höchste Lautstärke"
+        },
+        "data_description": {
+          "volume_limit": "Der Lautstärkeknopf dreht nicht weiter als bis hier."
+        }
+      }
+    },
+    "abort": {
+      "no_music_assistant": "KAYATO spielt über Music Assistant. Bitte richte zuerst dessen Integration in Home Assistant ein.",
+      "single_instance_allowed": "KAYATO ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "volume_limit": "Höchste Lautstärke"
+        },
+        "data_description": {
+          "volume_limit": "Der Lautstärkeknopf dreht nicht weiter als bis hier."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "turntable": {
+        "name": "Plattenspieler",
+        "state": {
+          "rest": "In Ruhe",
+          "lead": "Tonarm unterwegs",
+          "play": "Spielt",
+          "lifted": "Arm angehoben",
+          "hand": "Arm in der Hand",
+          "home": "Arm kehrt zurück"
+        }
+      },
+      "delay": {
+        "name": "Nadel bis Ton"
+      }
+    }
+  },
+  "exceptions": {
+    "no_music_assistant": {
+      "message": "Music Assistant ist in Home Assistant nicht eingerichtet oder nicht verbunden."
+    },
+    "no_player": {
+      "message": "Das ist kein Player von Music Assistant."
+    },
+    "no_album": {
+      "message": "Das ist kein Album."
+    },
+    "no_titles": {
+      "message": "Dieses Album hat keine Titel, die gespielt werden können."
+    },
+    "not_found": {
+      "message": "Es wurde kein Album gefunden."
+    },
+    "not_set_up": {
+      "message": "KAYATO ist nicht eingerichtet."
+    }
+  },
+  "services": {
+    "put_record": {
+      "name": "Platte auflegen",
+      "description": "Legt ein Album auf. Entweder Suchwörter oder die Adresse eines Albums in Music Assistant angeben.",
+      "fields": {
+        "search": {
+          "name": "Suche",
+          "description": "Das erste gefundene Album wird aufgelegt."
+        },
+        "uri": {
+          "name": "Adresse",
+          "description": "Adresse eines Albums in Music Assistant."
+        }
+      }
+    },
+    "take_off": {
+      "name": "Platte abnehmen",
+      "description": "Nimmt die Platte vom Teller."
+    },
+    "turn_over": {
+      "name": "Platte umdrehen",
+      "description": "Dreht die Platte um."
+    },
+    "start": {
+      "name": "Start",
+      "description": "Die Automatik setzt die Nadel auf die Platte."
+    },
+    "stop": {
+      "name": "Stopp",
+      "description": "Der Tonarm geht zurück auf seine Stütze."
+    },
+    "cue": {
+      "name": "Tonarmlift",
+      "description": "Hebt oder senkt den Tonarm an Ort und Stelle.",
+      "fields": {
+        "up": {
+          "name": "Oben",
+          "description": "Ein hebt den Arm, aus senkt ihn."
+        }
+      }
+    },
+    "power": {
+      "name": "Verstärker schalten",
+      "description": "Schaltet den Verstärker.",
+      "fields": {
+        "on": {
+          "name": "Ein",
+          "description": "Ein oder aus."
+        }
+      }
+    },
+    "cover": {
+      "name": "Staubschutzhaube",
+      "description": "Öffnet oder schließt die Haube.",
+      "fields": {
+        "open": {
+          "name": "Offen",
+          "description": "Offen oder zu."
+        }
+      }
+    },
+    "choose_player": {
+      "name": "Lautsprecher wählen",
+      "description": "Wählt den Player, der spielt.",
+      "fields": {
+        "entity_id": {
+          "name": "Player",
+          "description": "Ein Player von Music Assistant."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,143 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "KAYATO",
+        "description": "Choose the player that the amplifier drives. It can be changed on the card at any time.",
+        "data": {
+          "player": "Speakers",
+          "volume_limit": "Volume limit"
+        },
+        "data_description": {
+          "volume_limit": "The volume knob turns no further than this."
+        }
+      }
+    },
+    "abort": {
+      "no_music_assistant": "KAYATO plays through Music Assistant. Please set up its integration in Home Assistant first.",
+      "single_instance_allowed": "KAYATO is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "volume_limit": "Volume limit"
+        },
+        "data_description": {
+          "volume_limit": "The volume knob turns no further than this."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "turntable": {
+        "name": "Turntable",
+        "state": {
+          "rest": "At rest",
+          "lead": "Arm on its way",
+          "play": "Playing",
+          "lifted": "Arm lifted",
+          "hand": "Arm in a hand",
+          "home": "Arm returning"
+        }
+      },
+      "delay": {
+        "name": "Needle to sound"
+      }
+    }
+  },
+  "exceptions": {
+    "no_music_assistant": {
+      "message": "Music Assistant is not set up in Home Assistant, or not connected."
+    },
+    "no_player": {
+      "message": "That is not a player of Music Assistant."
+    },
+    "no_album": {
+      "message": "That is not an album."
+    },
+    "no_titles": {
+      "message": "This album has no titles that can be played."
+    },
+    "not_found": {
+      "message": "No album was found."
+    },
+    "not_set_up": {
+      "message": "KAYATO is not set up."
+    }
+  },
+  "services": {
+    "put_record": {
+      "name": "Put a record on",
+      "description": "Puts an album on the platter. Give either words to search for or the address of an album in Music Assistant.",
+      "fields": {
+        "search": {
+          "name": "Search",
+          "description": "The first album found is put on."
+        },
+        "uri": {
+          "name": "Address",
+          "description": "Address of an album in Music Assistant."
+        }
+      }
+    },
+    "take_off": {
+      "name": "Take the record off",
+      "description": "Takes the record off the platter."
+    },
+    "turn_over": {
+      "name": "Turn the record over",
+      "description": "Turns the record over."
+    },
+    "start": {
+      "name": "Start",
+      "description": "The automatic puts the needle on the record."
+    },
+    "stop": {
+      "name": "Stop",
+      "description": "The arm goes back to its rest."
+    },
+    "cue": {
+      "name": "Arm lift",
+      "description": "Lifts or lowers the arm where it is.",
+      "fields": {
+        "up": {
+          "name": "Up",
+          "description": "On lifts the arm, off lowers it."
+        }
+      }
+    },
+    "power": {
+      "name": "Amplifier power",
+      "description": "Switches the amplifier.",
+      "fields": {
+        "on": {
+          "name": "On",
+          "description": "On or off."
+        }
+      }
+    },
+    "cover": {
+      "name": "Dust cover",
+      "description": "Opens or shuts the dust cover.",
+      "fields": {
+        "open": {
+          "name": "Open",
+          "description": "Open or shut."
+        }
+      }
+    },
+    "choose_player": {
+      "name": "Choose the speakers",
+      "description": "Chooses the player that sounds.",
+      "fields": {
+        "entity_id": {
+          "name": "Player",
+          "description": "A player of Music Assistant."
+        }
+      }
+    }
+  }
+}
