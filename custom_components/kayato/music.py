@@ -12,6 +12,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN, MUSIC
+from .favorites import kind_of
 from .finder import Ask
 from .pictures import Pictures
 from .record import Track
@@ -19,6 +20,9 @@ from .stack import Report
 
 if TYPE_CHECKING:
     from music_assistant_client import MusicAssistantClient
+
+# titles of a playlist that are pressed; more would be a very tall pile of records
+MOST = 300
 
 
 @dataclass
@@ -158,32 +162,47 @@ class Music:
             "image": self.pictures.path(self.mass.get_media_item_image_url(a)),
         }
 
-    async def search(self, words: str, limit: int = 30) -> list[dict[str, Any]]:
-        """Albums by name; without words those of the library."""
+    @staticmethod
+    def _titles(tracks: Any) -> list[Track]:
+        found = [Track(t.uri, t.name, float(t.duration)) for t in tracks if getattr(t, "available", True) and t.duration]
+        if not found:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_titles")
+        return found
+
+    async def search(self, words: str, limit: int = 30, kind: str = "album") -> list[dict[str, Any]]:
+        """Albums, playlists or songs by name; without words those of the library."""
         from music_assistant_models.enums import MediaType  # noqa: PLC0415
 
         if words.strip():
-            found = (await self.mass.music.search(words.strip(), [MediaType.ALBUM], limit)).albums
+            found = getattr(await self.mass.music.search(words.strip(), [MediaType(kind)], limit), f"{kind}s")
         else:
-            found = await self.mass.music.get_library_albums(limit=limit, order_by="timestamp_added_desc")
+            of = {"album": self.mass.music.get_library_albums, "playlist": self.mass.music.get_library_playlists, "track": self.mass.music.get_library_tracks}
+            found = await of[kind](limit=limit, order_by="timestamp_added_desc")
         out: dict[str, dict[str, Any]] = {}
         for a in found:
             album = self._album(a)
             out.setdefault(album["uri"], album)
         return list(out.values())
 
+    async def about(self, uri: str) -> dict[str, Any]:
+        """What a favorite needs to be shown without asking again."""
+        a = await self.mass.music.get_item_by_uri(uri)
+        if a.media_type != kind_of(uri):
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="not_found")
+        return {"uri": uri, "name": a.name, "artist": ", ".join(x.name for x in getattr(a, "artists", None) or []), "year": getattr(a, "year", None), "image": self.mass.get_media_item_image_url(a)}
+
     async def album(self, uri: str) -> Album:
-        """An album with its titles."""
+        """An album with its titles; a playlist or a song is made into one."""
         from music_assistant_models.enums import AlbumType, ExternalID  # noqa: PLC0415
 
         a = await self.mass.music.get_item_by_uri(uri)
+        if a.media_type != "album" and a.media_type == kind_of(uri):
+            songs = self._titles([a] if a.media_type == "track" else (await self.mass.music.get_playlist_tracks(a.item_id, a.provider))[:MOST])
+            return Album(uri, None, self.mass.get_media_item_image_url(a), Ask(a.name, ", ".join(x.name for x in getattr(a, "artists", None) or []), songs, len(songs) == 1, "", "", "", ""))
         if a.media_type != "album":
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_album")
         tracks = await self.mass.music.get_album_tracks(a.item_id, a.provider)
-        tracks = sorted((t for t in tracks if getattr(t, "available", True) and t.duration), key=lambda t: (t.disc_number or 0, t.track_number or 0))
-        if not tracks:
-            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_titles")
-        songs = [Track(t.uri, t.name, float(t.duration)) for t in tracks]
+        songs = self._titles(sorted(tracks, key=lambda t: (t.disc_number or 0, t.track_number or 0)))
         spotify = next((m.item_id for m in a.provider_mappings if m.provider_domain == "spotify"), "")
         codes = dict(a.external_ids)
         return Album(uri, a.year, self.mass.get_media_item_image_url(a), Ask(

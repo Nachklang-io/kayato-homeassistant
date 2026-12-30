@@ -147,7 +147,7 @@ class Stack:
             "act": self.act, "act_at": self.act_at, "phase": self.phase, "at": self.at, "stamp": self.stamp, "runs": self.runs, "touch": self.touch, "hold": self.hold,
             "sound": self.sound, "delay": self.delay, "lead": self.lead, "note": self.note, "note_at": self.note_at, "side": self.side, "cut": cut,
             "record": r and {"uri": r.uri, "name": r.name, "artist": r.artist, "size": r.size, "rpm": r.rpm, "sides": len(r.sides)},
-            "groove": side and {"secs": side.secs, "cuts": [{"at": c.at, "title": c.title, "secs": c.secs} for c in side.cuts]},
+            "groove": side and {"secs": side.secs, "cuts": [{"uri": c.uri, "at": c.at, "title": c.title, "secs": c.secs} for c in side.cuts]},
         }
 
     def saved(self) -> dict[str, Any]:

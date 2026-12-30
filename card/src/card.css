@@ -73,6 +73,20 @@ a { color: var(--primary-color); }
 .logo-now { display: grid; place-items: center; padding: 18px; border-radius: 8px; background: #131315; }
 .logo-now img { max-width: 100%; max-height: 44px; }
 
+[hidden] { display: none !important; }
+.heart { display: grid; place-items: center; flex: none; width: 42px; height: 42px; padding: 0; background: none; color: var(--secondary-text-color); }
+.heart[aria-pressed='true'], .only-hearts[aria-pressed='true'] { color: #e2574c; }
+.record { position: relative; }
+.record .heart { margin-left: auto; }
+.tile { position: relative; min-width: 0; }
+.tile .album { width: 100%; }
+.tile .heart { position: absolute; top: 4px; right: 4px; width: 38px; height: 38px; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; }
+.tile .heart[aria-pressed='true'] { color: #ff6a5e; }
+.moves { display: flex; gap: 6px; margin-top: 4px; }
+.moves button { flex: 1; min-height: 34px; padding: 4px; text-align: center; }
+.title { display: flex; align-items: center; gap: 4px; }
+.title > button:first-child { flex: 1; min-width: 0; }
+
 /* the controls: the unit's own front, whatever the dashboard looks like */
 .panel, .stand { container-type: inline-size; --gold: #ddb866; --dim: #a39d90; color: #f2ead8; border-radius: var(--ha-card-border-radius, 12px); border: 1px solid #000; background: linear-gradient(rgba(255, 255, 255, .05), transparent 12%), repeating-linear-gradient(90deg, rgba(255, 255, 255, .012) 0 1px, transparent 1px 3px), linear-gradient(#1d1d20, #0f0f11); box-shadow: inset 0 0 0 1px rgba(221, 184, 102, .28); --divider-color: #3a3a3e; --secondary-text-color: var(--dim); --primary-text-color: #f2ead8; }
 .panel { padding: 14px 16px 16px; }
@@ -106,7 +120,8 @@ a { color: var(--primary-color); }
 .off .needle { opacity: .35; }
 .hint { display: none; position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); padding: 5px 10px; border-radius: 6px; background: #000; color: #f2ead8; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .held .hint { display: block; }
-.keys { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 8px; }
+.now .heart { margin: 0 -8px; }
+.keys { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 8px; }
 .keys.first { grid-template-columns: 1fr 1.7fr 1fr 1fr; }
 .key { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 58px; padding: 7px 4px 6px; border-radius: 7px; border: 1px solid #000; background: linear-gradient(#3a3a3f, #232327 55%, #1b1b1e); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .13), 0 2px 4px rgba(0, 0, 0, .6); color: #e9e2d2; -webkit-tap-highlight-color: transparent; }
 .key span { font-size: .72rem; line-height: 1.1; text-align: center; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
@@ -124,7 +139,7 @@ a { color: var(--primary-color); }
 .out .where span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .out .level { flex: 1; order: 0; }
 .out output { min-width: 26px; text-align: right; }
-@container (max-width: 400px) { .keys:not(.first) { grid-template-columns: repeat(6, 1fr); } .keys:not(.first) .key { grid-column: span 2; } .keys:not(.first) .lid, .keys:not(.first) .off { grid-column: span 3; } .key.choose span { display: none; } .key.choose { width: 52px; } .disc { width: 68px; height: 68px; } }
+@container (max-width: 400px) { .keys:not(.first) { grid-template-columns: repeat(3, 1fr); } .key.choose span { display: none; } .key.choose { width: 52px; } .disc { width: 68px; height: 68px; } }
 @container (min-width: 760px) { .keys { display: inline-grid; width: calc(50% - 4px); vertical-align: top; } .keys.first { margin-right: 8px; } }
 
 /* the record stand */
@@ -155,4 +170,5 @@ a { color: var(--primary-color); }
 .stand .main { background: linear-gradient(#e8c67c, #b98f3c); color: #17130a; font-weight: 600; }
 .tools { display: flex; align-items: center; gap: 8px; padding: 0 8px; }
 .flip::before { content: ''; width: 18px; height: 14px; border: 2px solid currentColor; border-radius: 2px; box-shadow: 0 -4px 0 -1px currentColor; }
-@container (max-width: 420px) { .caption { flex-wrap: wrap; } .caption > div { flex: 1 0 100%; } .caption button { flex: 1; } }
+@container (max-width: 420px) { .caption { flex-wrap: wrap; } .caption > div { flex: 1 0 100%; } .caption button:not(.heart) { flex: 1; } }
+.caption .heart, .list .heart { display: grid; padding: 0; border: 0; background: none; }

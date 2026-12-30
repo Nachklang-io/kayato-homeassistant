@@ -38,15 +38,22 @@ Alle, die das Dashboard öffnen, sehen auf jeder Karte dieselbe Platte, dieselbe
 | Tonarm | am Kopf nehmen und irgendwo absenken, am Anfang eines Titels rastet er ein |
 | PLAY/STOP, ARM ELEVATION, SPEED | funktionieren wie am echten Gerät |
 | Fläche neben dem Teller | schließt die Haube; ein Klick auf das geschlossene Gerät öffnet sie |
-| LYRICS, YT SEARCH, TITLE, COVERS | im Web suchen, den Namen aufs Etikett drucken, Platte auswählen |
+| FAVORITES | öffnet die Favoriten |
 
 **KAYATO Control** (`kayato-control-card`) hat dieselben Bedienelemente als große Tasten, für Wandtablet und Handy. Der Balken
 ist die Plattenseite: Tippe oder ziehe die Nadel an eine andere Stelle. `logo`, `keys` und `volume` lassen sich ausschalten.
 
 **KAYATO Covers** (`kayato-covers-card`) ist ein Plattenständer mit den zuletzt gespielten Platten und deiner Bibliothek. Du
 blätterst durch Wischen, mit dem Mausrad oder den Pfeiltasten. Ein Tipp auf die vorderste Hülle dreht sie um, ein **Doppeltipp**
-macht aus dem Ständer ein Karussell und zurück. `view: stand` oder `carousel` legt den Anfang fest, `library: false` zeigt nur
-gespielte Platten.
+macht aus dem Ständer ein Karussell und zurück. Das Herz darunter zeigt nur die Favoriten.
+`view: stand` oder `carousel` und `favorites: true` legen den Anfang fest, `library: false` zeigt nur gespielte Platten.
+
+### Favoriten
+
+Das Herz neben einer Platte, einem Titel oder einer Hülle nimmt sie in die Favoriten auf. Alben, Playlists und Lieder haben je
+eine Liste, in deiner eigenen Reihenfolge oder nach dem Alphabet. Eine Playlist wird auf so viele Platten gepresst, wie sie
+braucht, ein Lied wird zur Single. Die Favoriten speichert KAYATO in Home Assistant; es sind nicht die von Music Assistant
+oder Spotify.
 
 ### Pressungen und Farben
 
@@ -89,9 +96,9 @@ Jedes Bedienelement ist eine Entität und lässt sich auf jeder anderen Karte un
 | Entität | |
 |---|---|
 | Mediaplayer | der ganze Plattenspieler: Start, Pause (hebt den Arm), Stopp, weiter, zurück, Lautstärke, Lautsprecher |
-| Schalter | Start/Stopp, Tonarmlift, Name auf dem Etikett |
+| Schalter | Start/Stopp, Tonarmlift, Name auf dem Etikett, Platte ist Favorit, Titel ist Favorit |
 | Abdeckung | Haube |
-| Auswahl | Drehzahl, Seite, Titel, Lautsprecher |
+| Auswahl | Drehzahl, Seite, Titel, Lautsprecher, Favorit auflegen |
 | Zahlen | Stellung des Tonarms (Prozent der Seite), Lautstärke |
 | Tasten | umdrehen, abnehmen, nächster Titel, voriger Titel, Jetzt höre ich es |
 | Sensoren | Plattenspieler (ruht, spielt, angehoben …) und Nadel bis Ton |
@@ -109,7 +116,7 @@ actions:
 
 - Die Warteschlange des gewählten Players wird ersetzt, sobald die Nadel aufsetzt; Zufall und Wiederholung werden dort ausgeschaltet.
 - 45 bei einem Album dreht den Teller schneller, nicht die Musik: Ein Player kann die Tonhöhe nicht ändern.
-- NOISE hat noch keine Funktion.
+- Von einer Playlist werden nur die ersten 300 Titel gepresst.
 - Wird keine echte Pressung mit ihren Seiten gefunden, wird ein Album nach Laufzeit auf Seiten verteilt.
 - Die Seiten spielen ohne Knistern und ohne die Pausen zwischen den Titeln.
 

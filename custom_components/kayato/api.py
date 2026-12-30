@@ -15,6 +15,7 @@ from homeassistant.exceptions import HomeAssistantError
 from . import vinyl
 from .archive import is_discogs, is_pick
 from .const import DOMAIN
+from .favorites import KINDS, ORDERS, kind_of
 
 if TYPE_CHECKING:
     from . import Kayato
@@ -64,6 +65,8 @@ def is_pick_or_fail(s: str) -> str:
 DOES: dict[str, Any] = {
     "volume": SHARE, "lid": bool, "fast": bool, "start": None, "stop": None, "step": vol.In([-1, 1]),
     "title": SECOND, "cue": bool, "take": None, "drop": vol.Any(None, SECOND), "put": str, "turn": None, "side": vol.All(int, vol.Range(min=0, max=100)), "off": None, "player": str, "heard": None,
+    "favorite": {vol.Required("uri"): vol.All(str, vol.Length(max=500)), vol.Required("on"): bool},
+    "favorite_move": {vol.Required("uri"): str, vol.Required("by"): vol.In([-1, 1])}, "favorites_by": vol.In(ORDERS),
     "ear": vol.All(vol.Coerce(float), vol.Range(min=-3, max=8)), "print": bool,
     # which pressing of an album, and the colour of its vinyl: None as the pressing says
     "version": {vol.Required("uri"): str, vol.Required("id"): vol.Any("", vol.All(str, is_pick_or_fail))},
@@ -120,6 +123,14 @@ async def do(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
             s.set_ear(value)
         case "print":
             s.set_print(value)
+        case "favorite":
+            await kayato.favor(value["uri"], value["on"])
+        case "favorite_move":
+            kayato.favorites.move(value["uri"], value["by"])
+            kayato.favored()
+        case "favorites_by":
+            kayato.favorites.by = value
+            kayato.favored()
         case "version":
             await kayato.shelf.choose(value["uri"], value["id"])
         case "dye":
@@ -128,11 +139,11 @@ async def do(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
     connection.send_result(msg["id"])
 
 
-@websocket_api.websocket_command({vol.Required("type"): "kayato/search", vol.Required("words"): vol.All(str, vol.Length(max=200))})
+@websocket_api.websocket_command({vol.Required("type"): "kayato/search", vol.Required("words"): vol.All(str, vol.Length(max=200)), vol.Optional("kind", default="album"): vol.In(KINDS)})
 @websocket_api.async_response
 async def search(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Records in all sources of Music Assistant."""
-    connection.send_result(msg["id"], await _kayato(hass).music.search(msg["words"]))
+    connection.send_result(msg["id"], await _kayato(hass).music.search(msg["words"], kind=msg["kind"]))
 
 
 @websocket_api.websocket_command({vol.Required("type"): "kayato/players"})
@@ -142,11 +153,19 @@ def players(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
     connection.send_result(msg["id"], _kayato(hass).music.players())
 
 
-@websocket_api.websocket_command({vol.Required("type"): "kayato/stand", vol.Optional("library", default=True): bool})
+@websocket_api.websocket_command({vol.Required("type"): "kayato/stand", vol.Optional("library", default=True): bool, vol.Optional("favorites", default=False): bool})
 @websocket_api.async_response
 async def stand(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """The sleeves in the record stand."""
-    connection.send_result(msg["id"], await _kayato(hass).stand(msg["library"]))
+    connection.send_result(msg["id"], await _kayato(hass).stand(msg["library"], msg["favorites"]))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "kayato/favorites"})
+@callback
+def favorites(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """The favorites in the order in which they are shown."""
+    kayato = _kayato(hass)
+    connection.send_result(msg["id"], {"by": kayato.favorites.by, "list": [{**r, "kind": kind_of(r["uri"]), "image": kayato.pictures.path(r["image"])} for r in kayato.favorites.listed()]})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "kayato/versions", vol.Required("uri"): vol.All(str, vol.Length(max=500))})
@@ -208,6 +227,6 @@ class CoverView(HomeAssistantView):
 @callback
 def register(hass: HomeAssistant) -> None:
     """Once for the life of Home Assistant."""
-    for command in (subscribe, do, search, players, stand, versions, logo):
+    for command in (subscribe, do, search, players, stand, favorites, versions, logo):
         websocket_api.async_register_command(hass, command)
     hass.http.register_view(CoverView(hass))

@@ -1,6 +1,6 @@
 /// <kayato-control-card>: everything that a hand can do at the turntable, as large keys for a dashboard.
 import { Card, FILES } from './base';
-import { LETTERS, calm, click, clock, el, icon, slider } from './dom';
+import { LETTERS, calm, click, clock, el, heart, icon, slider } from './dom';
 import { sample } from './ink';
 import type { Link, State } from './link';
 import type { Windows } from './windows';
@@ -12,6 +12,7 @@ export class Controls extends Card<Config> {
   private parts: Record<string, HTMLElement> = {};
   private level = slider('', () => undefined, () => undefined);
   private tick = 0;
+  private mark!: ReturnType<typeof heart>;
   /// Second of the side that a finger holds on the groove.
   private held: number | null = null;
 
@@ -24,6 +25,7 @@ export class Controls extends Card<Config> {
     const p = this.parts = {} as Record<string, HTMLElement>, c = this.config;
     const key = (id: string, sign: Parameters<typeof icon>[0] | null, name: Word, does: () => void, lamp = false): HTMLElement => p[id] = click(el('button', { class: `key ${id}`, 'aria-label': this.t(name), title: this.t(name) }, lamp && el('i', { class: 'lamp' }), sign && icon(sign), el('span', {}, this.t(name))), does);
     const s = (): State | null => link.state;
+    this.mark = windows.heart((on) => { const r = s()?.record; if (r) link.favor(r.uri, on); });
     const send = calm<number>(150, (v) => link.do('volume', v / 100));
     this.level = slider(this.t('volume'), send, send);
     p.logo = el('img', { class: 'logo', alt: 'KAYATO' });
@@ -38,10 +40,10 @@ export class Controls extends Card<Config> {
     this.tick = window.setInterval(() => this.needle(), 500);
     return el('div', { class: 'panel' },
       c.logo !== false && el('div', { class: 'head' }, p.logo, el('span', { class: 'print' }, 'PL-333'), click(el('button', { class: 'gear', 'aria-label': this.t('settings'), title: this.t('settings') }, icon('gear')), () => windows.settings())),
-      el('div', { class: 'now' }, p.disc, click(el('button', { class: 'words' }, p.title, p.who, p.side), () => windows.menu()), key('choose', 'search', 'choose_short', () => windows.choose())),
+      el('div', { class: 'now' }, p.disc, click(el('button', { class: 'words' }, p.title, p.who, p.side), () => windows.menu()), this.mark.root, key('choose', 'search', 'choose_short', () => windows.choose(false))),
       el('div', { class: 'track' }, p.now, p.groove, p.end),
       el('div', { class: 'keys first' }, key('back', 'back', 'previous', () => link.do('step', -1)), key('start', 'play', 'start', () => link.do('start'), true), key('next', 'next', 'next', () => link.do('step', 1)), key('cue', 'lift', 'lift', () => link.do('cue', !s()?.cue_up), true)),
-      c.keys !== false && el('div', { class: 'keys' }, key('slow', null, 'speed_33', () => link.do('fast', false), true), key('fast', null, 'speed_45', () => link.do('fast', true), true), key('turn', 'turn', 'turn', () => link.do('turn')), key('lid', 'lid', 'lid', () => link.do('lid', !s()?.lid), true), key('off', 'off', 'off', () => link.do('off'))),
+      c.keys !== false && el('div', { class: 'keys' }, key('slow', null, 'speed_33', () => link.do('fast', false), true), key('fast', null, 'speed_45', () => link.do('fast', true), true), key('turn', 'turn', 'turn', () => link.do('turn')), key('lid', 'lid', 'lid', () => link.do('lid', !s()?.lid), true), key('off', 'off', 'off', () => link.do('off')), key('favorites', 'heart', 'favorites', () => windows.choose(true))),
       c.volume !== false && el('div', { class: 'out' }, p.where, el('label', { class: 'level' }, this.level.root), p.level = el('output', { class: 'print' })));
   }
   protected override shut(): void { clearInterval(this.tick); this.held = null; }
@@ -79,6 +81,8 @@ export class Controls extends Card<Config> {
     p.title.textContent = cut?.title ?? r?.name ?? this.t('no_record');
     p.who.textContent = r ? (cut ? `${r.artist} · ${r.name}` : r.artist) : this.t('choose');
     p.side.textContent = r ? `${this.t('side')} ${LETTERS[s.side % 26]} · ${r.rpm > 40 ? '45' : '33⅓'}` : '';
+    this.mark.root.hidden = !r;
+    this.mark.set(!!r?.favorite);
     // the small record has its label and its colour
     const img = p.disc.querySelector('img')!, vinyl = p.disc.querySelector<HTMLElement>('.vinyl')!, face = r?.ink?.look === 'picture' ? r.ink.faces?.[s.side % 2] : null, label = face ?? r?.labels[s.side % 2] ?? r?.pages[0] ?? r?.image ?? '';
     p.disc.classList.toggle('empty', !r);

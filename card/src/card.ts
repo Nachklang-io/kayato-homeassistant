@@ -1,7 +1,7 @@
 /// The cards of KAYATO: the turntable, its controls, and the record stand.
 import { FILES, Card, RELEASE } from './base';
 import { Controls } from './controls';
-import { calm, click, el, icon, slider } from './dom';
+import { calm, click, el, heart, icon, slider } from './dom';
 import type { Link, State } from './link';
 import { Stand } from './stand';
 import { Turntable, type Quality } from './turntable';
@@ -17,6 +17,7 @@ class Deck extends Card<Config> {
   private figures = el('div', { class: 'figures' });
   private level = slider('', () => undefined, () => undefined);
   private tick = 0;
+  private mark: ReturnType<typeof heart> | null = null;
 
   static getStubConfig(): object { return {}; }
   static getConfigForm(): object {
@@ -31,8 +32,7 @@ class Deck extends Card<Config> {
   protected open(link: Link, windows: Windows): HTMLElement {
     this.deck = new Turntable(link, FILES, this.config.quality ?? 'auto', {
       menu: () => windows.menu(),
-      choose: () => windows.choose(),
-      look: (what) => this.look(what),
+      favorites: () => windows.choose(true),
       no_webgl: (why) => { this.deck!.root.replaceChildren(el('p', { class: 'sorry' }, `${this.t('no_webgl')} (${why})`)); },
     });
     this.deck.root.setAttribute('aria-label', 'KAYATO PL-333');
@@ -59,9 +59,12 @@ class Deck extends Card<Config> {
     const w = this.windows!;
     // the slider stays the same element, or a finger would lose it
     if (!this.bar.firstChild) {
-      this.bar.append(click(el('button', { class: 'what' }), () => w.menu()), click(el('button', { class: 'where' }), () => void w.speakers()), el('label', { class: 'level' }, icon('speaker'), this.level.root),
+      this.mark = w.heart((on) => { const r = this.link?.state?.record; if (r) this.link!.favor(r.uri, on); });
+      this.bar.append(click(el('button', { class: 'what' }), () => w.menu()), this.mark.root, click(el('button', { class: 'where' }), () => void w.speakers()), el('label', { class: 'level' }, icon('speaker'), this.level.root),
         click(el('button', { class: 'dim' }, this.t('figures')), () => { this.figures.hidden = !this.figures.hidden; this.numbers(); }), click(el('button', { class: 'gear', 'aria-label': this.t('settings'), title: this.t('settings') }, icon('gear')), () => w.settings()));
     }
+    this.mark!.root.hidden = !s.record;
+    this.mark!.set(!!s.record?.favorite);
     this.bar.querySelector('.what')!.textContent = why;
     this.bar.querySelector('.where')!.textContent = w.player(s);
   }
@@ -77,12 +80,6 @@ class Deck extends Card<Config> {
     }
     this.figures.firstChild!.replaceWith(rows);
     (this.figures.querySelector('.main') as HTMLButtonElement).disabled = s.sound !== 'on' && s.sound !== 'asked';
-  }
-  private look(what: 'lyrics' | 'search'): void {
-    const s = this.link?.state;
-    if (!s?.record) { this.say(this.t('no_record')); return; }
-    const words = `${s.record.artist} ${s.phase === 'play' ? s.groove?.cuts[s.cut]?.title ?? '' : s.record.name}`;
-    window.open(what === 'lyrics' ? `https://www.google.com/search?q=${encodeURIComponent(`${words} lyrics`)}` : `https://www.youtube.com/results?search_query=${encodeURIComponent(words)}`, '_blank', 'noopener');
   }
 }
 

@@ -13,6 +13,7 @@ from typing import Any
 from . import archive as ar
 from . import vinyl
 from .const import DOMAIN
+from .favorites import kind_of
 from .finder import Finder, Gone
 from .look import PART
 from .music import Album, Music
@@ -141,6 +142,8 @@ class Shelf:
         return art.lasting() if art.discogs and time.monotonic() - self._came.get(s.uri, -FRESH) >= FRESH else art
 
     def _wants(self, s: Sleeve) -> bool:
+        if kind_of(s.uri) != "album":  # nobody has ever pressed it
+            return False
         if s.art.discogs:
             return time.monotonic() - self._came.get(s.uri, -FRESH) >= FRESH
         if s.pick and s.pick != ar.OWN:
@@ -222,7 +225,7 @@ class Shelf:
         if kept and time.monotonic() - kept[0] < LISTS:
             yield self._list(uri, kept[1], True, False)
             return
-        if not self._enabled():
+        if not self._enabled() or kind_of(uri) != "album":
             yield self._list(uri, [], True, False)
             return
         async for found, end, short in self._finder.versions(a.ask):

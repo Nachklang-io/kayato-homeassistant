@@ -38,14 +38,22 @@ Everybody who opens the dashboard sees the same record, the same needle and the 
 | Tonearm | take it by the head and lower it anywhere, it catches at the start of a title |
 | PLAY/STOP, ARM ELEVATION, SPEED | work as on the real one |
 | Deck beside the platter | shuts the cover; a click on the shut turntable opens it |
-| LYRICS, YT SEARCH, TITLE, COVERS | search the web, print the name on the label, choose a record |
+| FAVORITES | opens the favorites |
 
 **KAYATO Control** (`kayato-control-card`) has the same controls as large keys, for wall tablets and phones. The bar is the
 side of the record: tap or drag the needle to another place. `logo`, `keys` and `volume` can be switched off.
 
 **KAYATO Covers** (`kayato-covers-card`) is a record stand with what was played last and your library. Flip through it by
 swiping, with the wheel or with the arrow keys. A tap on the front sleeve turns it over, a **double tap** makes a carousel of
-the stand and back. `view: stand` or `carousel` sets how it begins, `library: false` leaves only records that were played.
+the stand and back. The heart below shows only the
+favorites. `view: stand` or `carousel` and `favorites: true` set how it begins, `library: false` leaves only records that were
+played.
+
+### Favorites
+
+The heart beside a record, a title or a sleeve adds it to the favorites. Albums, playlists and songs have a list each, in your
+own order or by the alphabet. A playlist is pressed on as many records as it needs, a song becomes a single. The favorites are
+kept by KAYATO in Home Assistant; they are not those of Music Assistant or Spotify.
 
 ### Pressings and colours
 
@@ -87,9 +95,9 @@ Every control is an entity, so it can be used on any other card and in automatio
 | Entity | |
 |---|---|
 | Media player | the whole turntable: play, pause (lifts the arm), stop, next, previous, volume, speakers |
-| Switches | start/stop, arm lift, name on the label |
+| Switches | start/stop, arm lift, name on the label, record is a favorite, title is a favorite |
 | Cover | dust cover |
-| Selects | speed, side, title, speakers |
+| Selects | speed, side, title, speakers, put on a favorite |
 | Numbers | tonearm position (per cent of the side), volume |
 | Buttons | turn over, take off, next title, previous title, I hear it now |
 | Sensors | turntable (at rest, playing, lifted …) and needle to sound |
@@ -107,7 +115,7 @@ actions:
 
 - The queue of the chosen player is replaced when the needle goes down, and its shuffle and repeat are switched off.
 - 45 on an album turns the platter faster, but not the music: a player cannot change its pitch.
-- NOISE has no function yet.
+- Only the first 300 titles of a playlist are pressed.
 - When no real pressing with its sides is found, an album is divided into sides by its running time.
 - Sides play without the crackle and without the pauses between titles.
 

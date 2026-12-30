@@ -1,4 +1,4 @@
-"""What has more than two places: speed, side, title and speakers."""
+"""What has more than two places: speed, side, title, speakers and favorites."""
 
 from __future__ import annotations
 
@@ -12,8 +12,8 @@ from .entity import LETTERS, Part
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: KayatoEntry, add: AddConfigEntryEntitiesCallback) -> None:
-    """Four."""
-    add([Speed(entry, "speed"), Side(entry, "side"), Title(entry, "title"), Speakers(entry, "speakers")])
+    """Five."""
+    add([Speed(entry, "speed"), Side(entry, "side"), Title(entry, "title"), Speakers(entry, "speakers"), Favorite(entry, "favorite")])
 
 
 class _Select(Part, SelectEntity):
@@ -106,3 +106,32 @@ class Speakers(_Select):
     async def async_select_option(self, option: str) -> None:
         """Chooses it."""
         self.kayato.choose(self._players()[option])
+
+
+class Favorite(_Select):
+    """A favorite for the platter."""
+
+    def _all(self) -> dict[str, str]:
+        out: dict[str, str] = {}
+        for r in self.kayato.favorites.listed():
+            name, n = f"{r['name']} · {r['artist']}" if r["artist"] else r["name"], 2
+            whole = name
+            while whole in out:
+                whole, n = f"{name} ({n})", n + 1
+            out[whole] = r["uri"]
+        return out
+
+    @property
+    def options(self) -> list[str]:
+        """All, in the order in which they are shown."""
+        return list(self._all())
+
+    @property
+    def current_option(self) -> str | None:
+        """The one that lies on the platter."""
+        r = self.stack.record
+        return next((name for name, uri in self._all().items() if r and uri == r.uri), None)
+
+    async def async_select_option(self, option: str) -> None:
+        """Puts it on."""
+        await self.kayato.put(self._all()[option])

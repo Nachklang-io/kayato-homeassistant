@@ -38,7 +38,7 @@ const TUBE_R = 3.1
 const STICK_Z = 68.0
 
 /// What a hand can move on the control strip. Places are 0 to 1 along each way.
-export interface Knobs { speed: number; cue: number; size: number; noise: number; start: number; lyrics: number; search: number; title: number; covers: number }
+export interface Knobs { speed: number; cue: number; size: number; start: number; favorites: number }
 
 /// Units of the measured front to millimetres on the strip.
 function sx(u: number): number { return u / PT }
@@ -58,17 +58,15 @@ export function body(m: Mesh): void {
     // the lower front falls back, as on the real plinth
     let beam = new Place(v3(0, 0, 0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0))
     m.plate(beam, [[0.0, -FRONT * 0.75], [DEEP, -FRONT * 0.75], [DEEP - 9.0, -FRONT], [9.0, -FRONT]], 0.0, WIDE, 0.0, Skin.Plinth)
-    // slots of the sliders, the gold line of NOISE, the dip under PLAY/STOP
+    // slots of the sliders, the dip under PLAY/STOP
     slot_at(m, 132.0, 14.0, 94.0, 17.0)
     slot_at(m, 601.0, 14.0, 126.0, 17.0)
     slot_at(m, 826.0, 14.0, 95.0, 17.0)
     slot_at(m, 954.0, 12.0, 152.0, 21.0)
-    m.block(o, SIDE_X, 0.0, NOISE_Z - 1.0, SIDE_X + SIDE_W, 0.15, NOISE_Z + 1.0, 0.0, Skin.Gold)
-    // LYRICS, YT SEARCH, TITLE, COVERS
+    // FAVORITES
     for (const z of KEYS) {
         m.block(o, SIDE_X - 0.6, 0.0, z - 0.6, SIDE_X + SIDE_W + 0.6, 0.08, z + 10.6, 0.0, Skin.Black)
     }
-    m.block(o, 382.0, 0.0, 167.5, 416.0, 0.05, 175.0, 0.0, Skin.Strip)
     // the dark gap round the platter, and the 45 rpm adapter in its dish
     m.lathe(Place.flat(v3(HUB_X, 0.0, HUB_Z)), [[0.15, 154.0], [0.15, 40.0]], true, 120, Skin.Black)
     m.lathe(Place.flat(v3(38.0, 0.0, 27.0)), [[0.0, 23.0], [0.5, 22.5], [0.5, 20.4], [0.1, 19.6]], true, 56, Skin.Satin)
@@ -107,11 +105,10 @@ export function body(m: Mesh): void {
         for (let i = 0; i < 11; i++) { m.lathe(h.inner(v3(-7.0 + i * 1.25, -0.6, -4.4), 0.0), [[0.0, 2.3], [0.35, 2.9], [0.7, 2.9], [1.0, 2.3]], false, 16, Skin.Bronze) }
     }
 }
-/// LYRICS, YT SEARCH, TITLE and COVERS lie under each other beside the arm, NOISE below them; in millimetres.
+/// FAVORITES lies beside the arm; in millimetres.
 const SIDE_X = 385.0
 const SIDE_W = 28.0
-const KEYS = [115.0, 128.0, 141.0, 154.0]
-const NOISE_Z = 180.0
+const KEYS = [128.0]
 
 function slot_at(m: Mesh, x: number, y: number, w: number, h: number): void {
     // a dark field with a raised hem reads as a slot
@@ -126,10 +123,7 @@ export function controls(m: Mesh, k: Knobs): void {
     grip_at(m, 826.0 + 95.0 * (0.03 + 0.48 * k.size), 43.7, true)
     let down = 1.1 * k.start
     m.block(o, sx(958.0), STRIP_Y, sz(15.0), sx(1102.0), STRIP_Y + 3.4 - down, sz(30.0), 0.7, Skin.Satin)
-    let pressed = [k.lyrics, k.search, k.title, k.covers]
-    for (let i = 0; i < 4; i++) { m.block(o, SIDE_X, 0.0, KEYS[i], SIDE_X + SIDE_W, 1.5 - 1.1 * pressed[i], KEYS[i] + 10.0, 0.4, Skin.Strip) }
-    let nx = SIDE_X + 2.6 + (SIDE_W - 5.2) * k.noise
-    m.block(o, nx - 2.6, 0.0, NOISE_Z - 3.4, nx + 2.6, 3.0, NOISE_Z + 3.4, 0.6, Skin.Alu)
+    m.block(o, SIDE_X, 0.0, KEYS[0], SIDE_X + SIDE_W, 1.5 - 1.1 * k.favorites, KEYS[0] + 10.0, 0.4, Skin.Strip)
 }
 
 /// A slider's grip: ribbed ends, a raised ridge across the middle with a gold line, or a peaked one.

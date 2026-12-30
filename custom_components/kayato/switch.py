@@ -1,4 +1,4 @@
-"""The keys that stay down: PLAY/STOP, ARM ELEVATION and TITLE."""
+"""The keys that stay down, and the hearts of the record and the title."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ KEYS: dict[str, tuple[Callable[[Stack], bool], Callable[[Stack, bool], None]]] =
 
 async def async_setup_entry(hass: HomeAssistant, entry: KayatoEntry, add: AddConfigEntryEntitiesCallback) -> None:
     """One for each key."""
-    add(Key(entry, key) for key in KEYS)
+    add([*(Key(entry, key) for key in KEYS), Heart(entry, "favorite"), Heart(entry, "favorite_title")])
 
 
 class Key(Part, SwitchEntity):
@@ -49,3 +49,40 @@ class Key(Part, SwitchEntity):
     async def async_turn_off(self, **_: Any) -> None:
         """Lets it out."""
         self._set(self.stack, False)
+
+
+class Heart(Part, SwitchEntity):
+    """The record on the platter, or the title under the needle, is a favorite."""
+
+    def _uri(self) -> str | None:
+        if self.translation_key == "favorite":
+            return self.stack.record.uri if self.stack.record else None
+        side = self.stack.groove()
+        return side.cuts[side.find(self.stack.place())[0]].uri if side and self.stack.phase == "play" else None
+
+    @property
+    def available(self) -> bool:
+        """Only when something is there."""
+        return self._uri() is not None
+
+    @property
+    def is_on(self) -> bool:
+        """It is one."""
+        uri = self._uri()
+        return uri is not None and uri in self.kayato.favorites
+
+    def look(self) -> tuple[bool, bool]:
+        """The state."""
+        return self.available, self.is_on
+
+    async def _favor(self, on: bool) -> None:
+        if uri := self._uri():
+            await self.kayato.favor(uri, on)
+
+    async def async_turn_on(self, **_: Any) -> None:
+        """Adds it."""
+        await self._favor(True)
+
+    async def async_turn_off(self, **_: Any) -> None:
+        """Takes it out."""
+        await self._favor(False)

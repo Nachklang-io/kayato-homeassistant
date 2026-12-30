@@ -26,6 +26,7 @@ from homeassistant.loader import async_get_integration
 
 from . import api, look
 from .const import CONF_ARCHIVES, CONF_KEY, CONF_LIMIT, CONF_PLAYER, DOMAIN, FILES, MUSIC
+from .favorites import Favorites, kind_of
 from .finder import Finder
 from .music import Music
 from .pictures import Pictures
@@ -53,14 +54,20 @@ class Kayato:
         self._sleeves: Store[dict[str, Any]] = Store(hass, 1, STORE)
         self._logos: Store[dict[str, str]] = Store(hass, 1, f"{DOMAIN}.logo")
         self.logo: str | None = None
+        self.favorites = Favorites()
+        self._hearts: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.favorites")
         self._watchers: list[Callable[[], None]] = []
         self._first = entry.options.get(CONF_PLAYER)
         self._was: dict[str, Any] | None = None
+        # how often the favorites have changed
+        self.hearts = 0
 
     async def start(self) -> None:
         """Puts back what was on the turntable."""
         if sleeves := await self._sleeves.async_load():
             self.shelf.restore(sleeves)
+        if hearts := await self._hearts.async_load():
+            self.favorites.restore(hearts)
         if logo := await self._logos.async_load():
             self.logo = self.pictures.give(b64decode(logo["png"]))
         if data := await self._store.async_load():
@@ -114,22 +121,52 @@ class Kayato:
         if state["record"] and self.stack.record:
             r = self.stack.record
             state["record"] |= {"image": self.pictures.path(r.image), **self.shelf.worn(r.uri, self.stack.side >> 1, r.size)}
-        state["shelf"], state["logo"] = self.shelf.count, self.logo
+            state["record"]["favorite"] = r.uri in self.favorites
+        if state["groove"]:
+            for cut in state["groove"]["cuts"]:
+                cut["favorite"] = cut["uri"] in self.favorites
+        state["shelf"], state["logo"], state["favorites"] = self.shelf.count, self.logo, self.hearts
         return state
 
-    async def stand(self, library: bool) -> list[dict[str, Any]]:
-        """The sleeves in the stand: those put on last, and behind them the library."""
+    @callback
+    def favored(self) -> None:
+        """The favorites have changed."""
+        self.hearts += 1
+        self._hearts.async_delay_save(self.favorites.saved, 2)
+        self._changed()
+
+    async def favor(self, uri: str, on: bool) -> None:
+        """Makes an album, a playlist or a song a favorite, or no longer."""
+        if not on:
+            self.favorites.drop(uri)
+        elif uri not in self.favorites:
+            row = await self.music.about(uri)
+            r = self.stack.record
+            if not row["image"] and r and any(c.uri == uri for s in r.sides for c in s.cuts):
+                row["image"] = r.image
+            if not self.favorites.add(row):
+                raise HomeAssistantError(translation_domain=DOMAIN, translation_key="too_many")
+        self.favored()
+
+    def _sleeve(self, a: dict[str, Any], image: str | None) -> dict[str, Any]:
+        known = self.shelf.sleeves.get(a["uri"])
+        shown = self.shelf.show(known) if known else {
+            **{k: a[k] for k in ("uri", "name", "artist", "year")}, "size": 17 if kind_of(a["uri"]) == "track" else 30, "pages": [image] if image else [], "pick": "", "discogs": "", "busy": False, "played": False,
+        }
+        return {**shown, "favorite": a["uri"] in self.favorites}
+
+    async def stand(self, library: bool, favorites: bool = False) -> list[dict[str, Any]]:
+        """The sleeves in the stand: those put on last, and behind them the library; or the favorites."""
         self.shelf.tend()
-        row = [self.shelf.show(s) for s in self.shelf.row()]
+        if favorites:
+            return [self._sleeve(r, self.pictures.path(r["image"])) for r in self.favorites.listed()]
+        row = [{**self.shelf.show(s), "favorite": s.uri in self.favorites} for s in self.shelf.row()]
         if library:
             there = {(s["name"].lower(), s["artist"].lower(), s["year"]) for s in row} | {s["uri"] for s in row}
             for a in await self.music.search("", 200):
                 if a["uri"] in there or (a["name"].lower(), a["artist"].lower(), a["year"]) in there:
                     continue
-                known = self.shelf.sleeves.get(a["uri"])
-                row.append(self.shelf.show(known) if known else {
-                    **{k: a[k] for k in ("uri", "name", "artist", "year")}, "size": 30, "pages": [a["image"]] if a["image"] else [], "pick": "", "discogs": "", "busy": False, "played": False,
-                })
+                row.append(self._sleeve(a, a["image"]))
         return row
 
     async def set_logo(self, png: str | None) -> None:
@@ -172,6 +209,7 @@ class Kayato:
         await self.shelf.close()
         await self._store.async_save(self.stack.saved())
         await self._sleeves.async_save(self.shelf.saved())
+        await self._hearts.async_save(self.favorites.saved())
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -258,3 +296,4 @@ async def async_remove_entry(hass: HomeAssistant, entry: KayatoEntry) -> None:
     await Store(hass, 1, DOMAIN).async_remove()
     await Store(hass, 1, STORE).async_remove()
     await Store(hass, 1, f"{DOMAIN}.logo").async_remove()
+    await Store(hass, 1, f"{DOMAIN}.favorites").async_remove()

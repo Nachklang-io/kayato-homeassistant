@@ -60,6 +60,12 @@
       },
       "print": {
         "name": "Name on the label"
+      },
+      "favorite": {
+        "name": "Record is a favorite"
+      },
+      "favorite_title": {
+        "name": "Title is a favorite"
       }
     },
     "button": {
@@ -108,6 +114,9 @@
       },
       "speakers": {
         "name": "Speakers"
+      },
+      "favorite": {
+        "name": "Put on a favorite"
       }
     }
   },
@@ -132,6 +141,9 @@
     },
     "no_logo": {
       "message": "This is not a picture that can be used as a logo."
+    },
+    "too_many": {
+      "message": "There is no room for more favorites."
     }
   },
   "services": {

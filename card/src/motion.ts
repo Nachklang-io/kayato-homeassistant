@@ -48,9 +48,10 @@ export class Motion {
   act: Act = 'none';
   act_at = 0;
   start_down = 0;
-  keys = [0, 0, 0, 0];
-  finger = [false, false, false, false];
-  knobs: pl.Knobs = { speed: 0, cue: 0, size: 1, noise: 0.5, start: 0, lyrics: 0, search: 0, title: 0, covers: 0 };
+  /// The key FAVORITES, and the finger on it.
+  key = 0;
+  finger = false;
+  knobs: pl.Knobs = { speed: 0, cue: 0, size: 1, start: 0, favorites: 0 };
 
   /// First and last radius of the grooves in millimetres.
   grooves(): [number, number] { return this.record === 17 ? [84, 47] : [pl.LP_R - 4, 57]; }
@@ -68,7 +69,7 @@ export class Motion {
   /// Nothing moves: platter, arm, cover and keys are where they stay.
   still(): boolean {
     return this.at_rest() && this.way === 'none' && this.lift_to === 0 && this.rpm < 0.01 && this.lid === (this.open ? 1 : 0) && this.start_down === 0
-      && this.keys.every((k, i) => k === (this.finger[i] ? 1 : 0)) && this.knobs.speed === (this.fast ? 1 : 0) && this.knobs.cue === (this.cue_up ? 1 : 0) && this.knobs.size === (this.record === 17 ? 0 : 1);
+      && this.key === (this.finger ? 1 : 0) && this.knobs.speed === (this.fast ? 1 : 0) && this.knobs.cue === (this.cue_up ? 1 : 0) && this.knobs.size === (this.record === 17 ? 0 : 1);
   }
 
   raise(): void { this.lift_to = 1; this.down = false; }
@@ -145,11 +146,11 @@ export class Motion {
       }
     }
     this.start_down = glide(this.start_down, 0, dt * 5);
-    for (let i = 0; i < 4; i++) this.keys[i] = glide(this.keys[i], this.finger[i] ? 1 : 0, dt / (this.finger[i] ? 0.04 : 0.11));
+    this.key = glide(this.key, this.finger ? 1 : 0, dt / (this.finger ? 0.04 : 0.11));
     const k = dt / 0.15, n = this.knobs;
     this.knobs = {
-      speed: glide(n.speed, this.fast ? 1 : 0, k), cue: glide(n.cue, this.cue_up ? 1 : 0, k), size: glide(n.size, this.record === 17 ? 0 : 1, k), noise: n.noise,
-      start: Math.min(1, this.start_down * 1.6), lyrics: this.keys[0], search: this.keys[1], title: this.keys[2], covers: this.keys[3],
+      speed: glide(n.speed, this.fast ? 1 : 0, k), cue: glide(n.cue, this.cue_up ? 1 : 0, k), size: glide(n.size, this.record === 17 ? 0 : 1, k),
+      start: Math.min(1, this.start_down * 1.6), favorites: this.key,
     };
   }
 

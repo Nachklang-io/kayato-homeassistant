@@ -1,7 +1,7 @@
 /// The dialogs that all cards share: records, titles, speakers, pressings, colours, sleeves and settings.
-import { LETTERS, click, clock, el, type Kids } from './dom';
+import { LETTERS, click, clock, el, heart, type Kids } from './dom';
 import { COLOURS, LOOKS, SWATCH, sample } from './ink';
-import type { Album, Link, Mix, Sleeve, State, Versions } from './link';
+import { kind_of, type Album, type Favorites, type Kind, type Link, type Mix, type Sleeve, type State, type Versions } from './link';
 import { prepare } from './logo';
 import type { Word } from './words';
 
@@ -9,6 +9,9 @@ export class Windows {
   readonly dialog = el('dialog');
   names = new Map<string, string>();
   private asked = 0;
+  /// What was looked at last when choosing.
+  private hearts = false;
+  private kind: Kind = 'album';
   private leave: (() => void) | null = null;
   private again: ((s: State) => void) | null = null;
   private mix: Mix = { look: 'plain', first: 'Red', second: 'White', through: false };
@@ -52,33 +55,68 @@ export class Windows {
     if (!s.record || !s.groove) { this.choose(); return; }
     const r = s.record, does = (what: string, value?: unknown) => (): void => { this.link.do(what, value); this.dialog.close(); }, disc = s.side >> 1;
     const others = r.sides > 2 ? Array.from({ length: Math.ceil(r.sides / 2) }, (_, i) => i).filter((i) => i !== disc) : [], cover = r.pages[0] ?? r.image;
+    const mark = this.heart((on) => this.link.favor(r.uri, on));
+    mark.set(r.favorite);
     this.end();
     this.show(r.name,
       el('div', { class: 'record' }, cover && click(el('button', { class: 'look', 'aria-label': this.t('look') }, el('img', { src: cover, alt: '' })), () => this.pages(r.name, r.pages, r.discogs)),
-        el('div', {}, el('p', {}, r.artist), el('p', { class: 'dim' }, `${this.t('side')} ${LETTERS[s.side % 26]} · ${r.rpm > 40 ? 45 : '33⅓'} · ${clock(s.groove.secs)}`), r.dye && el('p', { class: 'dim' }, r.dye))),
+        el('div', {}, el('p', {}, r.artist), el('p', { class: 'dim' }, `${this.t('side')} ${LETTERS[s.side % 26]} · ${r.rpm > 40 ? 45 : '33⅓'} · ${clock(s.groove.secs)}`), r.dye && el('p', { class: 'dim' }, r.dye)), mark.root),
       el('div', { class: 'acts' }, (s.side ^ 1) < r.sides && click(el('button', {}, this.t('turn')), does('turn')), ...others.map((i) => click(el('button', {}, `${this.t('record')} ${i + 1}`), does('side', i * 2))),
-        click(el('button', {}, this.t('off')), does('off')), click(el('button', {}, this.t('pressing')), () => this.versions(r.uri, r.name)), click(el('button', {}, this.t('colour')), () => this.dye()),
+        click(el('button', {}, this.t('off')), does('off')), kind_of(r.uri) === 'album' && click(el('button', {}, this.t('pressing')), () => this.versions(r.uri, r.name)), click(el('button', {}, this.t('colour')), () => this.dye()),
         click(el('button', { class: 'main' }, this.t('other')), () => this.choose())),
-      el('div', { class: 'list' }, ...s.groove.cuts.map((c, i) => click(el('button', { 'aria-current': String(s.phase === 'play' && s.cut === i) }, el('span', {}, `${i + 1}  ${c.title}`), el('span', { class: 'dim' }, clock(c.secs))), does('title', i ? c.at : 0)))));
+      el('div', { class: 'list' }, ...s.groove.cuts.map((c, i) => {
+        const h = this.heart((on) => this.link.favor(c.uri, on));
+        h.set(c.favorite);
+        return el('div', { class: 'title' }, click(el('button', { 'aria-current': String(s.phase === 'play' && s.cut === i) }, el('span', {}, `${i + 1}  ${c.title}`), el('span', { class: 'dim' }, clock(c.secs))), does('title', i ? c.at : 0)), h.root);
+      })));
   }
-  choose(): void {
-    const field = el('input', { type: 'search', placeholder: this.t('search'), 'aria-label': this.t('search'), autocomplete: 'off' }), head = el('p', { class: 'dim' }), grid = el('div', { class: 'grid' });
-    let wait = 0;
-    const find = async (): Promise<void> => {
-      const words = field.value.trim(), turn = ++this.asked;
-      head.textContent = this.t('loading');
-      const got: Album[] | null = await this.link.search(words).catch((e) => { if (turn === this.asked) head.textContent = e?.message ?? this.t('off_line'); return null; });
-      if (turn !== this.asked || !got) return;
-      head.textContent = got.length ? (words ? '' : this.t('library')) : this.t('nothing');
-      grid.replaceChildren(...got.map((a) => click(el('button', { class: 'album', title: `${a.name} · ${a.artist}` }, a.image ? el('img', { src: a.image, alt: '', loading: 'lazy' }) : el('div', { class: 'blank' }), el('b', {}, a.name), el('span', { class: 'dim' }, [a.artist, a.year].filter(Boolean).join(' · '))), () => { this.link.do('put', a.uri); this.dialog.close(); })));
+  /// Records to put on: everything there is, or the favorites. Albums, playlists and songs each by themselves.
+  choose(favorites = this.hearts): void {
+    const field = el('input', { type: 'search', autocomplete: 'off' }), head = el('p', { class: 'dim' }), grid = el('div', { class: 'grid' }), tabs = el('div', { class: 'acts' }), order = el('div', { class: 'acts' });
+    let wait = 0, own: Favorites | null = null, seen = this.link.state?.favorites;
+    const key = (on: boolean, text: string, does: () => void): HTMLElement => click(el('button', { 'aria-pressed': String(on) }, text), does);
+    const tile = (a: Album, marked: boolean): HTMLElement => {
+      const h = this.heart((on) => this.link.favor(a.uri, on));
+      h.set(marked);
+      const cover = a.image ? el('img', { src: a.image, alt: '', loading: 'lazy' }) : el('div', { class: 'blank' });
+      return el('div', { class: 'tile' }, click(el('button', { class: 'album', title: [a.name, a.artist].filter(Boolean).join(' · ') }, cover, el('b', {}, a.name), el('span', { class: 'dim' }, [a.artist, a.year].filter(Boolean).join(' · '))), () => { this.link.do('put', a.uri); this.dialog.close(); }), h.root,
+        this.hearts && own?.by === 'hand' && !field.value.trim() && el('div', { class: 'moves' }, ...([['◀', 'forward', -1], ['▶', 'backward', 1]] as const).map(([sign, w, by]) => click(el('button', { 'aria-label': this.t(w), title: this.t(w) }, sign), () => this.link.do('favorite_move', { uri: a.uri, by })))));
     };
-    field.addEventListener('input', () => { clearTimeout(wait); wait = window.setTimeout(find, 450); });
+    const find = async (): Promise<void> => {
+      const words = field.value.trim(), turn = ++this.asked, kind = this.kind;
+      if (!grid.firstChild) head.textContent = this.t('loading');
+      const hearts = await this.link.favorites().catch(() => null), marked = new Set(hearts?.list.map((x) => x.uri));
+      own = hearts;
+      let got: Album[] | null;
+      if (this.hearts) got = hearts && hearts.list.filter((x) => x.kind === kind && `${x.name} ${x.artist}`.toLowerCase().includes(words.toLowerCase()));
+      else got = await this.link.search(words, kind).catch((e) => { if (turn === this.asked) head.textContent = e?.message ?? this.t('off_line'); return null; });
+      if (turn !== this.asked) return;
+      if (!got) { if (this.hearts) head.textContent = this.t('off_line'); return; }
+      head.textContent = got.length ? (words || this.hearts ? '' : this.t('library')) : this.t(this.hearts && !words ? 'no_favorites' : 'nothing');
+      order.hidden = !this.hearts || got.length < 2;
+      order.replaceChildren(...(['hand', 'up', 'down'] as const).map((by) => key(own?.by === by, this.t(`by_${by}`), () => this.link.do('favorites_by', by))));
+      grid.replaceChildren(...got.map((a) => tile(a, marked.has(a.uri))));
+    };
+    const bar = (): void => {
+      const to = (hearts: boolean, kind: Kind) => (): void => { this.hearts = hearts; this.kind = kind; grid.replaceChildren(); order.hidden = true; bar(); void find(); };
+      tabs.replaceChildren(key(this.hearts, `♥ ${this.t('favorites')}`, to(!this.hearts, this.kind)), ...(['album', 'playlist', 'track'] as const).map((k) => key(this.kind === k, this.t(`k_${k}`), to(this.hearts, k))));
+      const what = this.t(this.hearts ? 'search_favorites' : `find_${this.kind}`);
+      field.placeholder = what;
+      field.setAttribute('aria-label', what);
+    };
+    field.addEventListener('input', () => { clearTimeout(wait); wait = window.setTimeout(find, this.hearts ? 120 : 450); });
     field.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { clearTimeout(wait); void find(); } });
     this.end();
-    this.show(this.t('choose'), field, head, grid);
-    field.focus();
+    this.hearts = favorites;
+    order.hidden = true;
+    bar();
+    this.show(this.t('choose'), tabs, field, order, head, grid);
+    // a hand on a tablet has not asked for the keyboard yet
+    if (matchMedia('(hover: hover)').matches) field.focus();
     void find();
+    this.again = (s) => { if (this.hearts && s.favorites !== seen) void find(); seen = s.favorites; };
   }
+  heart(does: (on: boolean) => void): ReturnType<typeof heart> { return heart([this.t('favor'), this.t('unfavor')], does); }
   /// Which pressing of the album it is: those that the catalogues know, each with what is known of it.
   versions(uri: string, name: string): void {
     const head = el('p', { class: 'dim', role: 'status' }, this.t('versions_busy')), grid = el('div', { class: 'grid versions' });

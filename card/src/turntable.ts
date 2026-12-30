@@ -9,11 +9,10 @@ import { on_badge, on_strip } from './logo';
 
 export type Quality = 'auto' | 'high' | 'low';
 export interface Figures { fps: number; ms: number; w: number; h: number }
-type Key = 'speed' | 'cue' | 'size' | 'start' | 'lyrics' | 'search' | 'title' | 'covers';
-/// The keys on the front strip in points, and those beside the platter in millimetres.
+type Key = 'speed' | 'cue' | 'size' | 'start' | 'favorites';
+/// The keys on the front strip in points, and the one beside the arm in millimetres.
 const STRIP: [Key, number, number, number, number][] = [['speed', 132, 14, 94, 17], ['cue', 601, 14, 126, 17], ['size', 826, 14, 95, 17], ['start', 958, 13, 144, 19]];
-const BESIDE: Key[] = ['lyrics', 'search', 'title', 'covers'];
-const BESIDE_Z = [115, 128, 141, 154];
+const FAVORITES = [385, 128, 28, 10];
 
 export class Turntable {
   readonly root = document.createElement('div');
@@ -42,7 +41,7 @@ export class Turntable {
   private readonly view = new IntersectionObserver((e) => { this.seen = e[e.length - 1].isIntersecting; if (this.seen) this.wake(); });
   private readonly shown = (): void => { this.last = 0; this.wake(); };
 
-  constructor(private readonly link: Link, private readonly files: string, private readonly quality: Quality, private readonly tell: { menu(): void; choose(): void; look(what: 'lyrics' | 'search'): void; no_webgl(why: string): void }) {
+  constructor(private readonly link: Link, private readonly files: string, private readonly quality: Quality, private readonly tell: { menu(): void; favorites(): void; no_webgl(why: string): void }) {
     this.root.className = 'deck';
     this.coarse = quality === 'low';
     this.size.observe(this.root);
@@ -239,11 +238,8 @@ export class Turntable {
     const e = eye_up(1), f = frame(1), more = Math.max(3, (8 * ACROSS) / Math.max(1, this.wide));
     const inside = (a: [number, number], b: [number, number]): boolean => x > Math.min(a[0], b[0]) - more && x < Math.max(a[0], b[0]) + more && y > Math.min(a[1], b[1]) - more && y < Math.max(a[1], b[1]) + more;
     for (const [id, kx, ky, w, h] of STRIP) if (inside(spot(e, f, pl.on_strip(kx, ky)), spot(e, f, pl.on_strip(kx + w, ky + h)))) return id;
-    for (let i = 0; i < 4; i++) {
-      const a = spot(e, f, [385, 0.4, BESIDE_Z[i]]), b = spot(e, f, [413, 0.4, BESIDE_Z[i] + 10]);
-      if (x > a[0] - 4 && x < b[0] + 4 && y > a[1] - 1 && y < b[1] + 1) return BESIDE[i];
-    }
-    return null;
+    const [kx, kz, w, d] = FAVORITES;
+    return inside(spot(e, f, [kx, 0.4, kz]), spot(e, f, [kx + w, 0.4, kz + d])) ? 'favorites' : null;
   }
   private down(e: PointerEvent): void {
     if (e.button || !this.was) return;
@@ -251,8 +247,7 @@ export class Turntable {
     this.root.setPointerCapture(e.pointerId);
     this.reach = { x, y, far: false, key: this.key(x, y) };
     if (this.reach.key) {
-      const i = BESIDE.indexOf(this.reach.key);
-      if (i >= 0) this.m.finger[i] = true;
+      this.m.finger = this.reach.key === 'favorites';
     } else if (this.near(x, y)) {
       this.m.take();
       this.mine = true;
@@ -273,7 +268,7 @@ export class Turntable {
   private up(e: PointerEvent): void {
     const reach = this.reach, m = this.m, s = this.was;
     this.reach = null;
-    m.finger = [false, false, false, false];
+    m.finger = false;
     this.wake();
     if (!reach || !s) return;
     if (this.mine) {
@@ -291,7 +286,7 @@ export class Turntable {
   }
   private cancel(): void {
     this.reach = null;
-    this.m.finger = [false, false, false, false];
+    this.m.finger = false;
     if (this.mine) { this.mine = false; this.m.hand = false; this.m.go_home(); this.link.do('drop', null); }
     this.wake();
   }
@@ -299,8 +294,6 @@ export class Turntable {
     if (k === 'start') { this.m.start_down = 1; this.link.do('start'); }
     if (k === 'cue') this.link.do('cue', !s.cue_up);
     if (k === 'speed') this.link.do('fast', !s.fast);
-    if (k === 'lyrics' || k === 'search') this.tell.look(k);
-    if (k === 'title') this.link.do('print', !s.print);
-    if (k === 'covers') this.tell.choose();
+    if (k === 'favorites') this.tell.favorites();
   }
 }

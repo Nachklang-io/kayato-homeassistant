@@ -16,6 +16,8 @@ const EN = {
   label: 'Label', print: 'Print the album\'s name on it', key_help: 'With your own free key for Discogs many more pressings and colours are found. Enter it under Settings, Devices & services, KAYATO, Configure.',
   start: 'Start', stop: 'Stop', previous: 'Back', next: 'Next', back: 'Back', lift: 'Arm lift', lid: 'Cover up', speed_33: '33⅓', speed_45: '45', tonearm: 'Tonearm', choose_short: 'Records',
   stand: 'Record stand', stand_empty: 'The stand is empty. Put a record on.', leaf_through: 'Flip through', view: 'Stand or carousel', put_on: 'Put on', picture: 'Picture',
+  favorites: 'Favorites', favor: 'Add to the favorites', unfavor: 'Remove from the favorites', only_favorites: 'Only favorites', no_favorites: 'No favorites here yet: the heart beside a record adds it.', search_favorites: 'Search in the favorites',
+  by_hand: 'My order', by_up: 'A – Z', by_down: 'Z – A', forward: 'Further to the front', backward: 'Further to the back', k_album: 'Albums', k_playlist: 'Playlists', k_track: 'Songs', find_album: 'Search for an album or an artist', find_playlist: 'Search for a playlist', find_track: 'Search for a song',
 };
 export type Word = keyof typeof EN;
 const DE: Record<Word, string> = {
@@ -35,6 +37,8 @@ const DE: Record<Word, string> = {
   label: 'Etikett', print: 'Den Namen des Albums aufdrucken', key_help: 'Mit deinem eigenen, kostenlosen Schlüssel für Discogs werden viel mehr Pressungen und Farben gefunden. Trage ihn unter Einstellungen, Geräte & Dienste, KAYATO, Konfigurieren ein.',
   start: 'Start', stop: 'Stopp', previous: 'Zurück', next: 'Weiter', back: 'Zurück', lift: 'Tonarmlift', lid: 'Haube auf', speed_33: '33⅓', speed_45: '45', tonearm: 'Tonarm', choose_short: 'Platten',
   stand: 'Plattenständer', stand_empty: 'Der Ständer ist leer. Lege eine Platte auf.', leaf_through: 'Blättern', view: 'Ständer oder Karussell', put_on: 'Auflegen', picture: 'Bild',
+  favorites: 'Favoriten', favor: 'Zu den Favoriten', unfavor: 'Aus den Favoriten entfernen', only_favorites: 'Nur Favoriten', no_favorites: 'Hier sind noch keine Favoriten: Das Herz neben einer Platte fügt sie hinzu.', search_favorites: 'In den Favoriten suchen',
+  by_hand: 'Meine Reihenfolge', by_up: 'A – Z', by_down: 'Z – A', forward: 'Weiter nach vorn', backward: 'Weiter nach hinten', k_album: 'Alben', k_playlist: 'Playlists', k_track: 'Lieder', find_album: 'Album oder Künstler suchen', find_playlist: 'Playlist suchen', find_track: 'Lied suchen',
 };
 export const word = (lang: string | undefined, w: Word): string => (lang?.startsWith('de') ? DE : EN)[w];
 export const is_word = (w: string): w is Word => w in EN;

@@ -1,10 +1,10 @@
 /// <kayato-covers-card>: the sleeves in a record stand, to be flipped through; a double click makes a carousel of them.
 import { Card, FILES } from './base';
-import { click, el, icon } from './dom';
-import type { Link, Sleeve, State } from './link';
+import { click, el, heart, icon } from './dom';
+import { kind_of, type Link, type Sleeve, type State } from './link';
 import type { Windows } from './windows';
 
-interface Config { type: string; view?: 'stand' | 'carousel'; library?: boolean }
+interface Config { type: string; view?: 'stand' | 'carousel'; library?: boolean; favorites?: boolean }
 type Look = 'stand' | 'carousel';
 /// How many sleeves can be seen: those already flipped towards the eye, and those behind the front one.
 const SEEN: Record<Look, [number, number]> = { stand: [1, 13], carousel: [4, 4] };
@@ -31,7 +31,10 @@ export class Stand extends Card<Config> {
   private frame = 0;
   private last = 0;
   private size = 300;
-  private count = -1;
+  private count = '';
+  /// Only the favorites stand in it.
+  private only = false;
+  private mark!: ReturnType<typeof heart>;
   private wait = 0;
   private tap = 0;
   private tapped = 0;
@@ -40,7 +43,7 @@ export class Stand extends Card<Config> {
   private page = 0;
 
   static getStubConfig(): object { return {}; }
-  static getConfigForm(): object { return { schema: [{ name: 'view', selector: { select: { mode: 'dropdown', options: ['stand', 'carousel'] } } }, { name: 'library', default: true, selector: { boolean: {} } }] }; }
+  static getConfigForm(): object { return { schema: [{ name: 'view', selector: { select: { mode: 'dropdown', options: ['stand', 'carousel'] } } }, { name: 'library', default: true, selector: { boolean: {} } }, { name: 'favorites', selector: { boolean: {} } }] }; }
   override setConfig(c: Config): void {
     if (c.view && !['stand', 'carousel'].includes(c.view)) throw new Error('view: stand, carousel');
     super.setConfig(c);
@@ -52,7 +55,10 @@ export class Stand extends Card<Config> {
     let kept: string | null = null;
     try { kept = localStorage.getItem(KEY); } catch { /* it is not remembered */ }
     this.view = this.config.view ?? (kept === 'carousel' ? 'carousel' : 'stand');
-    this.count = -1;
+    this.count = '';
+    this.only = this.config.favorites ?? false;
+    this.mark = windows.heart((on) => { const s = this.all[Math.round(this.to)]; if (s) { s.favorite = on; this.link?.favor(s.uri, on); } });
+    const only = click(el('button', { class: 'gear only-hearts', title: this.t('only_favorites'), 'aria-label': this.t('only_favorites'), 'aria-pressed': String(this.only) }, icon('heart')), () => { this.only = !this.only; only.setAttribute('aria-pressed', String(this.only)); void this.fetch(true); });
     this.there.clear();
     const scene = this.scene = el('div', { class: 'scene', tabindex: '0', role: 'listbox', 'aria-label': this.t('stand') });
     scene.append(el('div', { class: 'wall' }, el('img', { class: 'logo', alt: '' })));
@@ -70,7 +76,7 @@ export class Stand extends Card<Config> {
     this.sizer.observe(scene);
     this.words = el('div', { class: 'caption' });
     return el('div', { class: 'stand' }, scene, this.words, el('div', { class: 'tools' },
-      click(el('button', { class: 'gear flip', title: this.t('view'), 'aria-label': this.t('view') }), () => this.other()), el('input', { type: 'range', min: '0', max: '0', step: '1', 'aria-label': this.t('leaf_through') }), click(el('button', { class: 'gear', title: this.t('choose'), 'aria-label': this.t('choose') }, icon('search')), () => windows.choose())));
+      click(el('button', { class: 'gear flip', title: this.t('view'), 'aria-label': this.t('view') }), () => this.other()), el('input', { type: 'range', min: '0', max: '0', step: '1', 'aria-label': this.t('leaf_through') }), only, click(el('button', { class: 'gear', title: this.t('choose'), 'aria-label': this.t('choose') }, icon('search')), () => windows.choose(false))));
   }
   protected override shut(): void {
     this.sizer?.disconnect();
@@ -82,19 +88,20 @@ export class Stand extends Card<Config> {
   protected show(s: State): void {
     const logo = this.scene.querySelector('.logo')!, src = s.logo ?? `${FILES}/badge.png`;
     if (logo.getAttribute('src') !== src) logo.setAttribute('src', src);
-    if (s.shelf === this.count) return;
-    const first = this.count < 0;
-    this.count = s.shelf;
+    const count = `${s.shelf} ${s.favorites}`, first = !this.count;
+    if (count === this.count) return;
+    this.count = count;
     clearTimeout(this.wait);
     this.wait = window.setTimeout(() => void this.fetch(), first ? 0 : 250);
   }
-  private async fetch(): Promise<void> {
-    const got = await this.link?.stand(this.config.library !== false).catch(() => null);
-    if (!got || !this.link) { this.wait = window.setTimeout(() => void this.fetch(), 5000); return; }
+  private async fetch(anew = false): Promise<void> {
+    const only = this.only, got = await this.link?.stand(this.config.library !== false, only).catch(() => null);
+    if (only !== this.only) return;
+    if (!got || !this.link) { clearTimeout(this.wait); this.wait = window.setTimeout(() => void this.fetch(), 5000); return; }
     const front = this.all[Math.round(this.to)], newest = this.all[0]?.uri, was = JSON.stringify(front);
     this.all = got;
     // a record that was just put on stands in front; otherwise the same sleeve stays in sight
-    let i = got[0]?.uri !== newest && newest ? 0 : got.findIndex((x) => x.uri === front?.uri);
+    let i = !anew && !only && got[0]?.uri !== newest && newest ? 0 : got.findIndex((x) => x.uri === front?.uri);
     i = Math.max(0, i);
     if (JSON.stringify(got[i]) !== was) this.page = 0;
     for (const e of this.there.values()) e.remove();
@@ -191,10 +198,11 @@ export class Stand extends Card<Config> {
     const s = this.all[Math.round(this.to)], range = this.range();
     range.value = String(Math.round(this.to));
     range.style.setProperty('--at', `${(100 * Math.round(this.to)) / Math.max(1, this.all.length - 1)}%`);
-    if (!s) { this.words.replaceChildren(el('div', {}, el('b', {}, this.t(this.count < 0 ? 'loading' : 'stand_empty')))); return; }
+    if (!s) { this.words.replaceChildren(el('div', {}, el('b', {}, this.t(!this.count ? 'loading' : this.only ? 'no_favorites' : 'stand_empty')))); return; }
+    this.mark.set(s.favorite);
     this.words.replaceChildren(
       el('div', {}, el('b', {}, s.name), el('span', { class: 'dim' }, [s.artist, s.year, s.pages.length > 1 && `${this.t('picture')} ${this.page + 1}/${s.pages.length}`, s.busy && this.t('versions_busy')].filter(Boolean).join(' · '))),
-      click(el('button', {}, this.t('pressing')), () => this.windows?.versions(s.uri, s.name)), click(el('button', { class: 'main' }, this.t('put_on')), () => this.put()));
+      this.mark.root, ...(kind_of(s.uri) === 'album' ? [click(el('button', {}, this.t('pressing')), () => this.windows?.versions(s.uri, s.name))] : []), click(el('button', { class: 'main' }, this.t('put_on')), () => this.put()));
   }
 
   // -- hands --------------------------------------------------------------------------------------------------------

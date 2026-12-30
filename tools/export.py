@@ -9,14 +9,17 @@ KAYATO is the source of these files; they are written anew here and never edited
 tools/shader.py translates the shader. The mechanics (motion.ts), the view (view.ts) and the patterns of coloured
 vinyl (ink.ts) are ports by hand.
 """
+import math
 import pathlib
 import re
 import shutil
 import sys
 
+from PIL import Image, ImageDraw, ImageFont
+
 HERE = pathlib.Path(__file__).resolve().parent.parent
 SKINS = "Plinth|Black|Satin|Gloss|Alu|Brushed|Chrome|Mat|VinylUnder|Vinyl|LabelUnder|Label|Sticker|Cream|Rubber|Strip|Gun|Gold|Bronze|White|Red|Green|Blue|Gap"
-ART = ["badge-gold.png", "sticker.png", "strip.png"]
+ART = ["badge-gold.png", "sticker.png"]
 FACES = ["Michroma.ttf"]
 
 
@@ -63,6 +66,7 @@ def model(s: str) -> str:
     # up to 135 degrees the needle comes only within 75 mm of the spindle, but the grooves go on to 57
     s, n = re.subn(r"\[90\.0, 135\.0\]", "[90.0, 146.0]", s)
     assert n == 1, "yaw_for has changed"
+    s = favorites(s)
     # the last line of a function is its value
     lines = s.split("\n")
     inside = False
@@ -76,6 +80,37 @@ def model(s: str) -> str:
         "import { Mesh, Place, Skin, add, dot, mul, sub, v3, type V3 } from './mesh';\n" + "\n".join(lines)
 
 
+def favorites(s: str) -> str:
+    """Here the deck has one key, FAVORITES, in place of LYRICS, YT SEARCH, TITLE, COVERS and NOISE."""
+    for old, new, times in [
+        (r"noise: number; start: number; lyrics: number; search: number; title: number; covers: number", "start: number; favorites: number", 1),
+        (r"slots of the sliders, the gold line of NOISE, the dip", "slots of the sliders, the dip", 1),
+        (r"\n[^\n]*NOISE_Z[^\n]*Skin\.(Gold|Alu)\)(?=\n)", "", 2),
+        (r"\n    m\.block\(o, 382\.0, 0\.0, 167\.5[^\n]*", "", 1),
+        (r"\n    let nx = SIDE_X[^\n]*", "", 1),
+        (r"\nconst NOISE_Z[^\n]*", "", 1),
+        (r"const KEYS = \[[^\]]*\]", "const KEYS = [128.0]", 1),
+        (r"\n    let pressed = [^\n]*\n[^\n]*pressed\[i\][^\n]*", r"\n    m.block(o, SIDE_X, 0.0, KEYS[0], SIDE_X + SIDE_W, 1.5 - 1.1 * k.favorites, KEYS[0] + 10.0, 0.4, Skin.Strip)", 1),
+        (r"// LYRICS, YT SEARCH, TITLE, COVERS", "// FAVORITES", 1),
+        (r"/// LYRICS, YT SEARCH, TITLE and COVERS lie[^\n]*", "/// FAVORITES lies beside the arm; in millimetres.", 1),
+    ]:
+        s, n = re.subn(old, new, s)
+        assert n == times, f"the deck has changed: {old}"
+    return s
+
+
+def print_strip(assets: pathlib.Path) -> None:
+    """The print of the strip as it is, and below it that of the one key: ten points for a millimetre."""
+    img = Image.open(assets / "strip.png").convert("RGBA")
+    img.paste((0, 0, 0, 0), (0, 150, *img.size))
+    d, gold = ImageDraw.Draw(img), (220, 182, 104, 255)
+    d.rounded_rectangle((37, 361, 302, 447), 9, outline=gold[:3] + (150,), width=2)
+    d.text((190, 405), "FAVORITES", font=ImageFont.truetype(assets / "KeyFace.ttf", 38), fill=gold, anchor="mm")
+    heart = [(8 * math.sin(t) ** 3 * 2, -(13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t))) for t in (i * math.tau / 60 for i in range(60))]
+    d.polygon([(65 + x * 0.95, 403 + y * 0.95) for x, y in heart], fill=gold)
+    img.save(HERE / "card/art/strip.png", optimize=True)
+
+
 def main() -> None:
     app = pathlib.Path(sys.argv[1]) / "app"
     version = re.search(r'version: "([^"]+)"', (app / "package.blood").read_text()).group(1)
@@ -84,6 +119,7 @@ def main() -> None:
     art.mkdir(exist_ok=True)
     for name in ART + FACES + ["OFL.txt"]:
         shutil.copyfile(app / "assets" / name, art / name)
+    print_strip(app / "assets")
     (HERE / "card/KAYATO_VERSION").write_text(version + "\n")
     print(f"shared parts of KAYATO {version}")
 

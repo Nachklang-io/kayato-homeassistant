@@ -12,8 +12,10 @@ export const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const PATHS = {
   play: 'M7 4.5v15l12-7.5z', stop: 'M6 6h12v12H6z', next: 'M5 5v14l10-7zM16.5 5h2.5v14h-2.5z', back: 'M19 5v14L9 12zM5 5h2.5v14H5z',
   lift: 'M12 4l6 7h-4v5h-4v-5H6zM5 18h14v2H5z', turn: 'M12 5a7 7 0 0 1 6.7 5H21l-3.6 4.4L13.8 10h2.7A5 5 0 0 0 8 8.9L6.6 7.4A7 7 0 0 1 12 5zM6.6 9.6L10.2 14H7.5a5 5 0 0 0 8.5 1.1l1.4 1.5A7 7 0 0 1 5.3 14H3z',
-  lid: 'M4 17h16v2.5H4zM5 14.5L17.6 4.6l1.3 1.6-10.5 8.3z', off: 'M12 4l5.5 7H6.500zM5 13.500h14V16H5zM5 18h14v2H5z', gear: 'M10.4 3h3.2l.5 2.4 1.7.7 2-1.3 2.3 2.3-1.3 2 .7 1.7 2.4.5v3.200l-2.4.5-.7 1.7 1.3 2-2.3 2.3-2-1.3-1.7.7-.5 2.400h-3.200l-.5-2.4-1.7-.7-2 1.3-2.3-2.3 1.3-2-.7-1.700L2.1 14.500v-3.200l2.4-.5.7-1.7-1.3-2 2.3-2.3 2 1.3 1.7-.7zM12 9.300a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z',
-  speaker: 'M4 9.500h3.500L12 5.500v13l-4.5-4H4zM14.5 8.500a5 5 0 0 1 0 7l-1-1a3.5 3.5 0 0 0 0-5zM17 6a8.5 8.5 0 0 1 0 12l-1-1a7 7 0 0 0 0-10z', search: 'M10.5 4a6.5 6.5 0 0 1 5.2 10.400l4.3 4.3-1.3 1.3-4.3-4.300A6.5 6.5 0 1 1 10.5 4zm0 2a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9z',
+  lid: 'M4 17h16v2.5H4zM5 14.5L17.6 4.6l1.3 1.6-10.5 8.3z', off: 'M12 4l5.5 7H6.5zM5 13.5h14V16H5zM5 18h14v2H5z', gear: 'M10.4 3h3.2l.5 2.4 1.7.7 2-1.3 2.3 2.3-1.3 2 .7 1.7 2.4.5v3.2l-2.4.5-.7 1.7 1.3 2-2.3 2.3-2-1.3-1.7.7-.5 2.4h-3.2l-.5-2.4-1.7-.7-2 1.3-2.3-2.3 1.3-2-.7-1.7L2.1 14.5v-3.2l2.4-.5.7-1.7-1.3-2 2.3-2.3 2 1.3 1.7-.7zM12 9.3a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z',
+  heart: 'M12 20.6l-1.4-1.3C5.4 14.6 2.5 11.9 2.5 8.5A5 5 0 0 1 7.5 3.5c1.7 0 3.4.8 4.5 2.1 1.1-1.3 2.8-2.1 4.5-2.1a5 5 0 0 1 5 5c0 3.4-2.9 6.1-8.1 10.8z',
+  hollow: 'M12 20.6l-1.4-1.3C5.4 14.6 2.5 11.9 2.5 8.5A5 5 0 0 1 7.5 3.5c1.7 0 3.4.8 4.5 2.1 1.1-1.3 2.8-2.1 4.5-2.1a5 5 0 0 1 5 5c0 3.4-2.9 6.1-8.1 10.8zM12 17.9c4.7-4.3 7.5-6.8 7.5-9.4a3 3 0 0 0-3-3c-1.5 0-3 1-3.5 2.4h-2C10.5 6.5 9 5.5 7.5 5.5a3 3 0 0 0-3 3c0 2.6 2.8 5.1 7.5 9.4z',
+  speaker: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM14.5 8.5a5 5 0 0 1 0 7l-1-1a3.5 3.5 0 0 0 0-5zM17 6a8.5 8.5 0 0 1 0 12l-1-1a7 7 0 0 0 0-10z', search: 'M10.5 4a6.5 6.5 0 0 1 5.2 10.4l4.3 4.3-1.3 1.3-4.3-4.3A6.5 6.5 0 1 1 10.5 4zm0 2a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9z',
 };
 export function icon(name: keyof typeof PATHS): SVGSVGElement {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -23,6 +25,22 @@ export function icon(name: keyof typeof PATHS): SVGSVGElement {
   p.setAttribute('fill-rule', 'evenodd');
   s.append(p);
   return s;
+}
+/// A heart that is full when `on`; it can be told anew what it is.
+export function heart(names: [string, string], does: (on: boolean) => void): { root: HTMLButtonElement; set(on: boolean): void } {
+  const root = el('button', { class: 'heart' });
+  let is = false;
+  const set = (on: boolean): void => {
+    if (root.firstChild && on === is) return;
+    is = on;
+    root.replaceChildren(icon(on ? 'heart' : 'hollow'));
+    root.setAttribute('aria-pressed', String(on));
+    root.setAttribute('aria-label', names[on ? 1 : 0]);
+    root.title = names[on ? 1 : 0];
+  };
+  root.addEventListener('click', (e) => { e.stopPropagation(); set(!is); does(is); });
+  set(false);
+  return { root, set };
 }
 /// A slider that Home Assistant's state follows without fighting with the finger. `done` when it is let go.
 export function slider(name: string, moved: (v: number) => void, done: (v: number) => void): { root: HTMLInputElement; follow(v: number, max: number): void } {

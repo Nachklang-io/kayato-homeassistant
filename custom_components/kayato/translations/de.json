@@ -60,6 +60,12 @@
       },
       "print": {
         "name": "Name auf dem Etikett"
+      },
+      "favorite": {
+        "name": "Platte ist Favorit"
+      },
+      "favorite_title": {
+        "name": "Titel ist Favorit"
       }
     },
     "button": {
@@ -108,6 +114,9 @@
       },
       "speakers": {
         "name": "Lautsprecher"
+      },
+      "favorite": {
+        "name": "Favorit auflegen"
       }
     }
   },
@@ -132,6 +141,9 @@
     },
     "no_logo": {
       "message": "Dieses Bild taugt nicht als Logo."
+    },
+    "too_many": {
+      "message": "Für weitere Favoriten ist kein Platz."
     }
   },
   "services": {
