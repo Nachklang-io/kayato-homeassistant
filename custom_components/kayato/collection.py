@@ -45,6 +45,8 @@ class Collection:
         # release -> album, "" for none; and whether a hand has said so
         self.matches: dict[str, dict[str, Any]] = {}
         self.unsure: dict[str, list[dict[str, Any]]] = {}
+        # all pictures of those that were looked at, and when they came
+        self._pages: dict[str, tuple[float, list[str]]] = {}
         self.rev = 0
         self.trouble = ""
         self._came = self._tried = -1e9
@@ -62,7 +64,7 @@ class Collection:
     def setup(self, on: bool, user: str) -> None:
         """The options."""
         self.on, self.user = on, user
-        self.records, self._at, self.trouble = {}, None, ""
+        self.records, self._pages, self._at, self.trouble = {}, {}, None, ""
         self._came = self._tried = -1e9
         if self._job:
             self._job.cancel()
@@ -130,6 +132,25 @@ class Collection:
         """What may be shown now, the newest first."""
         self.tend()
         return list(self.records.values())
+
+    async def open(self, id_: str) -> list[str]:
+        """All pictures of a record: its front as the list has it, then what else Discogs shows of this pressing."""
+        o = self.records.get(id_)
+        if not o:
+            raise LookupError(id_)
+        if not (pages := self.pages(id_)):
+            found = await self._finder.seen(id_)
+            pages = [o.pic, *found[1:]] if o.pic else found
+            self._pages[id_] = time.monotonic(), pages
+        return pages
+
+    def pages(self, id_: str) -> list[str]:
+        """Those pictures of a record that are known and may still be shown."""
+        came, pages = self._pages.get(id_, (0, []))
+        if pages and time.monotonic() - came >= OLD:
+            del self._pages[id_]
+            return []
+        return pages
 
     # -- which album it is -------------------------------------------------------------------------------------------
 

@@ -25,6 +25,7 @@ MB, CAA, DISCOGS = "https://musicbrainz.org/ws/2", "https://coverartarchive.org"
 PAUSE = 1.1
 TRIES = 6
 MOST_BYTES = 8_000_000
+MOST_PICS = 24
 
 
 class Gone(Exception):
@@ -118,6 +119,10 @@ class Finder:
     async def titles(self, id_: str) -> list[ar.Place]:
         """The titles of a release at Discogs."""
         return ar.read_titles(await self._discogs(f"releases/{id_}")) if ar.is_number(id_) else []
+
+    async def seen(self, id_: str) -> list[str]:
+        """All pictures of a release at Discogs, its front first."""
+        return ar.read_found(await self._discogs(f"releases/{id_}")).pics[:MOST_PICS] if ar.is_number(id_) else []
 
     async def owned(self, user: str, part: Callable[[list[ar.Owned]], None] | None = None) -> list[ar.Owned]:
         """The vinyl in somebody's collection, the newest first. Without a name it is the key's own user. `part` gets what is there after each page."""

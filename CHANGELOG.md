@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1
+
+- My records: all pictures of your pressing at Discogs can be seen, in full screen by swiping and in the stand by turning the sleeve over. They are fetched when a record is looked at.
+
 ## 0.7.0
 
 - My records: the covers card shows the vinyl of your Discogs collection, once a key is entered and the collection is switched on in the options. A record is put on in exactly the pressing that you own.

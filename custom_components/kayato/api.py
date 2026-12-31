@@ -203,6 +203,13 @@ async def titles(hass: HomeAssistant, connection: websocket_api.ActiveConnection
     connection.send_result(msg["id"], await _kayato(hass).titles(msg["uri"]))
 
 
+@websocket_api.websocket_command({vol.Required("type"): "kayato/pages", vol.Required("release"): vol.All(str, vol.Length(max=20))})
+@websocket_api.async_response
+async def pages(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """All pictures of a record of the collection."""
+    connection.send_result(msg["id"], await _kayato(hass).pages(msg["release"]))
+
+
 @websocket_api.websocket_command({vol.Required("type"): "kayato/favorites"})
 @callback
 def favorites(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
@@ -304,7 +311,7 @@ class SoundView(HomeAssistantView):
 @callback
 def register(hass: HomeAssistant) -> None:
     """Once for the life of Home Assistant."""
-    for command in (subscribe, do, search, players, stand, match, matched, lay, titles, favorites, versions, logo):
+    for command in (subscribe, do, search, players, stand, match, matched, lay, titles, pages, favorites, versions, logo):
         websocket_api.async_register_command(hass, command)
     hass.http.register_view(CoverView(hass))
     hass.http.register_view(SoundView(hass))

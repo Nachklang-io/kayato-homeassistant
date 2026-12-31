@@ -40,6 +40,8 @@ export class Stand extends Card<Config> {
   private to = 0;
   private speed = 0;
   /// The front sleeve is drawn out when its record is put on.
+  /// The records whose pictures were asked for, by their number at Discogs.
+  private known = new Map<string, Promise<void>>();
   private lift = 0;
   private lift_to = 0;
   private there = new Map<string, Body>();
@@ -113,7 +115,7 @@ export class Stand extends Card<Config> {
     this.sizer = new ResizeObserver(() => this.fit());
     this.sizer.observe(scene);
     this.words = el('div', { class: 'caption' });
-    this.wide = click(el('button', { class: 'gear fill', title: this.t('look'), 'aria-label': this.t('look') }, icon('wide')), () => { const s = front(); if (s) windows.sleeve(s, Math.max(0, this.page)); });
+    this.wide = click(el('button', { class: 'gear fill', title: this.t('look'), 'aria-label': this.t('look') }, icon('wide')), () => { const s = front(); if (s) { windows.sleeve(s, Math.max(0, this.page)); void this.whole(s); } });
     this.wide.hidden = true;
     this.tabs = el('div', { class: 'tabs', role: 'tablist' });
     this.field = el('input', { type: 'search', autocomplete: 'off', placeholder: this.t('find_here'), 'aria-label': this.t('find_here') });
@@ -194,6 +196,8 @@ export class Stand extends Card<Config> {
     if (!got.length && list === 'played' && !kept().list && !this.config.list && this.config.library !== false && !this.ready) { this.ready = true; this.pick('library', false); return; }
     const newest = this.all[0]?.uri, fresh = list === 'played' && this.ready && !!newest && got[0]?.uri !== newest;
     this.all = got;
+    // a list that was read anew knows only the fronts again
+    for (const s of got) if (s.id && s.pages.length < 2) this.known.delete(s.id);
     this.ready = true;
     this.arrange(fresh ? got[0].uri : undefined);
   }
@@ -432,7 +436,9 @@ export class Stand extends Card<Config> {
     img.decode().then(() => { const now = b.card.querySelector<HTMLImageElement>('.face img:not(.whole)'); if (now) now.src = img.src; }, () => undefined);
   }
   /// Turns the front sleeve over: to its next picture, and in the flow to the list of its titles.
-  private leaf(): void {
+  private async leaf(): Promise<void> {
+    const f = this.row[Math.round(this.to)];
+    if (f && this.view !== 'flow' && f.pages.length < 2) { await this.whole(f); if (this.row[Math.round(this.to)]?.uri !== f.uri) return; }
     const s = this.row[Math.round(this.to)], b = s && this.there.get(s.uri);
     if (!b) return;
     if (this.view !== 'flow' && s.pages.length < 2) return;
@@ -444,6 +450,25 @@ export class Stand extends Card<Config> {
       change();
       b.card.animate([{ transform: 'rotateY(-90deg)' }, { transform: 'rotateY(0deg)' }], { duration: 230, easing: 'ease-out' });
     }, () => undefined);
+  }
+  /// The list of the collection knows only the fronts: the other pictures of a record come when it is looked at.
+  private whole(s: Sleeve): Promise<void> {
+    if (!s.id || !this.link) return Promise.resolve();
+    let job = this.known.get(s.id);
+    if (!job) {
+      const id = s.id;
+      job = this.link.pages(id).then((pages) => {
+        // the list may have come anew meanwhile
+        const now = this.all.find((x) => x.id === id), b = now && this.there.get(now.uri);
+        if (!now || pages.length < 2) return;
+        now.pages = pages;
+        if (b) b.json = JSON.stringify(now);
+        if (this.row[Math.round(this.to)] === now) this.tell();
+        this.windows?.look.renew(now);
+      }, () => { this.known.delete(id); });
+      this.known.set(id, job);
+    }
+    return job;
   }
   private async titles(s: Sleeve, b: Body): Promise<void> {
     const face = b.card.querySelector('.face')!, list = el('ol', {}), note = el('p', {}, this.t('loading'));
@@ -476,7 +501,7 @@ export class Stand extends Card<Config> {
     this.mark.set(s.favorite);
     this.mark.root.hidden = !!s.id && !s.match;
     // whether there is music for it is asked only for what is looked at
-    if (s.id && !s.match && !s.missing && !s.unsure) this.rest = window.setTimeout(() => void this.link?.look_for(s.id!).catch(() => undefined), 1500);
+    if (s.id) this.rest = window.setTimeout(() => { void this.whole(s); if (!s.match && !s.missing && !s.unsure) void this.link?.look_for(s.id!).catch(() => undefined); }, 1500);
     const version = kind_of(s.uri) === 'album' && !s.id && click(el('button', {}, this.t('pressing')), () => this.windows?.versions(s.uri, s.name)), match = !!s.id && (s.match || s.missing || s.unsure) && click(el('button', {}, this.t('match')), () => this.windows?.match(s, null));
     this.words.replaceChildren(
       el('div', {}, el('b', {}, s.name), el('span', { class: 'dim' }, [s.artist, s.year, s.note, s.pages.length > 1 && this.page > 0 && `${this.t('picture')} ${this.page + 1}/${s.pages.length}`, s.busy && this.t('versions_busy')].filter(Boolean).join(' · ')), !!s.missing && el('span', { class: 'missing' }, this.t('missing'))),

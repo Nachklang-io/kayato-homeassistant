@@ -140,13 +140,16 @@ def answer(url, titles=lambda i: f"Track {i}"):
             return None
         if path == "/database/search":
             return {"pagination": {"pages": 1}, "results": list(hits.values())}
-        if (id_ := int(path.rsplit("/", 1)[1])) in hits:
+        id_ = int(path.rsplit("/", 1)[1])
+        if id_ >= 10000:  # a record of the collection: a single has no more than its front
+            return {"id": id_, "images": [{"type": "secondary" if i else "primary", "uri": f"{IMG}/{id_}-{k}.jpg"} for i, k in enumerate(["front", "back"][:1 if id_ % 9 == 5 else 2])], "tracklist": []}
+        if id_ in hits:
             kinds = ["disc", "disc"] if id_ == 503 else ["front", "back", "label", "label"]
             return {"id": id_, "formats": hits[id_]["formats"], "images": [{"type": "secondary" if i else "primary", "uri": f"{IMG}/{id_}-{k}.jpg?{i}"} for i, k in enumerate(kinds)],
                     "tracklist": [{"position": f"{'AB'[i // 4]}{i % 4 + 1}", "type_": "track", "title": titles(i + 1), "duration": "1:00"} for i in range(8)]}
     if u.netloc == "i.discogs.com":
         if (m := path.strip("/").split("-")[0]).isdecimal() and int(m) >= 10000:
-            return sleeve(int(m) - 10000)
+            return picture("back") if "-back" in path else sleeve(int(m) - 10000)
         return picture(path.rsplit("-", 1)[1].removesuffix(".jpg"), "AB"[int(u.query or 0) % 2])
     return None
 

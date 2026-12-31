@@ -30,7 +30,7 @@ from . import api, look
 from .collection import PREFIX, Collection
 from .const import CONF_ARCHIVES, CONF_COLLECTION, CONF_KEY, CONF_LIMIT, CONF_PLAYER, CONF_USER, DOMAIN, FILES, MUSIC
 from .favorites import Favorites, kind_of
-from .finder import Finder
+from .finder import Barred, Finder, Gone
 from .music import Music
 from .pictures import Pictures
 from .shelf import STORE, Shelf
@@ -235,12 +235,23 @@ class Kayato:
         """The user's records at Discogs."""
         out = []
         for o in self.collection.listed():
-            uri, image = self.collection.match(o.id), self.pictures.path(o.pic)
+            uri = self.collection.match(o.id)
             out.append({
-                "uri": PREFIX + o.id, "id": o.id, "name": o.name, "artist": o.artist, "year": o.year, "size": o.size, "note": o.note, "pages": [image] if image else [], "small": self.pictures.path(o.pic, "small"),
+                "uri": PREFIX + o.id, "id": o.id, "name": o.name, "artist": o.artist, "year": o.year, "size": o.size, "note": o.note,
+                "pages": self._paths(self.collection.pages(o.id) or [o.pic]), "small": self.pictures.path(o.pic, "small"),
                 "pick": "", "discogs": o.id, "busy": False, "played": False, "match": uri or "", "missing": uri == "", "unsure": o.id in self.collection.unsure, "favorite": bool(uri) and uri in self.favorites,
             })
         return out
+
+    def _paths(self, pics: list[str]) -> list[str]:
+        return [p for x in pics if (p := self.pictures.path(x))]
+
+    async def pages(self, id_: str) -> list[str]:
+        """All pictures of a record of the collection."""
+        try:
+            return self._paths(await self.collection.open(id_))
+        except (LookupError, Gone, Barred):
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="not_found") from None
 
     async def match(self, id_: str) -> dict[str, Any]:
         """Which album a record of the collection is; what it could be when that is not sure."""
@@ -266,7 +277,10 @@ class Kayato:
     async def titles(self, uri: str) -> list[dict[str, Any]]:
         """What stands on the back of a sleeve."""
         if uri.startswith(PREFIX):
-            return [{"side": p.side, "title": p.name, "secs": p.secs} for p in await self.finder.titles(uri.removeprefix(PREFIX))]
+            try:
+                return [{"side": p.side, "title": p.name, "secs": p.secs} for p in await self.finder.titles(uri.removeprefix(PREFIX))]
+            except (Gone, Barred):
+                raise HomeAssistantError(translation_domain=DOMAIN, translation_key="not_found") from None
         return [{"side": f"{chr(65 + n % 26)}{i + 1}", "title": c.title, "secs": c.secs} for n, s in enumerate((await self.shelf.pressed(uri)).sides) for i, c in enumerate(s.cuts)]
 
     async def set_logo(self, png: str | None) -> None:

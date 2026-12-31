@@ -23,7 +23,11 @@ class Source:
     """A finder with a list or a failure."""
 
     def __init__(self, found=(), fails=None):
-        self.found, self.fails, self.times = list(found), fails, 0
+        self.found, self.fails, self.times, self.opened = list(found), fails, 0, []
+
+    async def seen(self, id_):
+        self.opened.append(id_)
+        return ["large-front", "back", "inside"]
 
     async def owned(self, _user, part=None):
         self.times += 1
@@ -176,4 +180,31 @@ def test_switched_off_nothing_is_asked():
         c.setup(False, "")
         await read(c, now=True)
         assert c._finder.times == 0 and c.listed() == [] and c.state()["on"] is False
+    asyncio.run(run())
+
+
+def test_the_pictures_of_a_record_come_when_it_is_looked_at_and_stay_six_hours_at_most():
+    async def run():
+        c = make([ar.Owned("1", "A", "B", 1970, "front"), owned("2")])
+        await read(c)
+        assert await c.open("1") == ["front", "back", "inside"] == await c.open("1") and c._finder.opened == ["1"]
+        assert (await c.open("2"))[0] == "large-front"
+        c._tried -= co.AGAIN + 1
+        await read(c, now=True)
+        assert len(c.pages("1")) == 3
+        c._pages["1"] = c._pages["1"][0] - co.OLD, c._pages["1"][1]
+        assert c.pages("1") == []
+        c.setup(False, "")
+        try:
+            await c.open("1")
+        except LookupError:
+            return
+        raise AssertionError
+    asyncio.run(run())
+
+
+def test_a_release_shows_its_primary_picture_first():
+    async def run():
+        assert await Finder(Session(), None, lambda: "key").seen("502") == [f"{fake.IMG}/502-{k}.jpg?{i}" for i, k in enumerate(["front", "back", "label", "label"])]
+        assert await Finder(Session(), None, lambda: "key").seen("../x") == []
     asyncio.run(run())
