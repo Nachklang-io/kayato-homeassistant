@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -22,7 +23,7 @@ KEYS: dict[str, tuple[Callable[[Stack], bool], Callable[[Stack, bool], None]]] =
 
 async def async_setup_entry(hass: HomeAssistant, entry: KayatoEntry, add: AddConfigEntryEntitiesCallback) -> None:
     """One for each key."""
-    add([*(Key(entry, key) for key in KEYS), Heart(entry, "favorite"), Heart(entry, "favorite_title")])
+    add([*(Key(entry, key) for key in KEYS), Heart(entry, "favorite"), Heart(entry, "favorite_title"), Needle(entry, "needle_sound")])
 
 
 class Key(Part, SwitchEntity):
@@ -86,3 +87,26 @@ class Heart(Part, SwitchEntity):
     async def async_turn_off(self, **_: Any) -> None:
         """Takes it out."""
         await self._favor(False)
+
+
+class Needle(Part, SwitchEntity):
+    """The needle can be heard when it comes down."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    @property
+    def is_on(self) -> bool:
+        """It can."""
+        return self.kayato.sound.tone.needle
+
+    def look(self) -> bool:
+        """The state."""
+        return self.is_on
+
+    async def async_turn_on(self, **_: Any) -> None:
+        """From the next landing on."""
+        self.kayato.tune("needle", True)
+
+    async def async_turn_off(self, **_: Any) -> None:
+        """No longer."""
+        self.kayato.tune("needle", False)

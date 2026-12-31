@@ -75,6 +75,22 @@ Arbeitsspeicher und kommen nie auf die Platte.
 Das Zahnrad auf einer Karte ersetzt das KAYATO-Logo durch deines, auf Plattenspieler, Bedienkarte und Ständer. Am besten ist
 ein PNG oder SVG mit etwa 1040 × 160 Pixeln und durchsichtigem Grund. Das kann nur ein Administrator von Home Assistant.
 
+### Klang
+
+Die Taste mit den Schiebereglern öffnet Bass, Höhen, Balance und Tonhöhe (bis zu 12 Halbtöne nach oben oder unten, das Tempo
+bleibt gleich) und das, was von der Rille selbst zu hören ist: Knistern und Rauschen und das Aufsetzen der Nadel. Am Anfang
+ist alles aus.
+
+Den Klang machen die Filter von Music Assistant, das Geräusch mischt Music Assistant der Musik bei. Beides gehört zu den
+Lautsprechern: KAYATO stellt es ein, wenn die Nadel aufsetzt, und gibt etwa 20 Sekunden nach dem Abheben zurück, was vorher
+eingestellt war. Änderst du etwas, während Musik läuft, setzt sie an derselben Stelle neu ein; das braucht bei den
+Lautsprechern einen Moment.
+
+Für das Geräusch muss Music Assistant den Lautsprechern einen durchgehenden Stream senden. Schickt es jeden Titel einzeln, wie
+bei Sonos, sagt das der Dialog und bietet an umzustellen. Das ist eine Einstellung des Players in Music Assistant und bleibt
+so, auch für andere Musik. Music Assistant holt das Geräusch bei Home Assistant ab und muss es dafür unter seiner Adresse im
+Heimnetz erreichen.
+
 ### Nadel und Ton
 
 Lautsprecher im Netz beginnen verspätet, oft um eine bis mehrere Sekunden. KAYATO lernt, wie lange deine brauchen, und
@@ -100,10 +116,10 @@ Jedes Bedienelement ist eine Entität und lässt sich auf jeder anderen Karte un
 | Entität | |
 |---|---|
 | Mediaplayer | der ganze Plattenspieler: Start, Pause (hebt den Arm), Stopp, weiter, zurück, Lautstärke, Lautsprecher |
-| Schalter | Start/Stopp, Tonarmlift, Name auf dem Etikett, Platte ist Favorit, Titel ist Favorit |
+| Schalter | Start/Stopp, Tonarmlift, Name auf dem Etikett, Platte ist Favorit, Titel ist Favorit, Aufsetzgeräusch der Nadel |
 | Abdeckung | Haube |
 | Auswahl | Drehzahl, Seite, Titel, Lautsprecher, Favorit auflegen |
-| Zahlen | Stellung des Tonarms (Prozent der Seite), Lautstärke |
+| Zahlen | Stellung des Tonarms (Prozent der Seite), Lautstärke, Bass, Höhen, Balance, Tonhöhe, Knistern und Rauschen |
 | Tasten | umdrehen, abnehmen, nächster Titel, voriger Titel, Jetzt höre ich es |
 | Sensoren | Plattenspieler (ruht, spielt, angehoben …) und Nadel bis Ton |
 
@@ -119,10 +135,11 @@ actions:
 ## Grenzen
 
 - Die Warteschlange des gewählten Players wird ersetzt, sobald die Nadel aufsetzt; Zufall und Wiederholung werden dort ausgeschaltet.
-- 45 bei einem Album dreht den Teller schneller, nicht die Musik: Ein Player kann die Tonhöhe nicht ändern.
+- 45 bei einem Album dreht den Teller schneller, nicht die Musik: Music Assistant kann Musik nicht schneller abspielen.
 - Von einer Playlist werden nur die ersten 300 Titel gepresst.
 - Wird keine echte Pressung mit ihren Seiten gefunden, wird ein Album nach Laufzeit auf Seiten verteilt.
-- Die Seiten spielen ohne Knistern und ohne die Pausen zwischen den Titeln.
+- Die Seiten spielen ohne die Pausen zwischen den Titeln.
+- Bei gruppierten Lautsprechern wirken Klang und Geräusch nur so weit, wie Music Assistant es für ihre Art kann.
 
 ## Entwicklung
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
+from hmac import compare_digest
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
@@ -12,10 +14,12 @@ from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 
-from . import vinyl
+from . import noises, vinyl
 from .archive import is_discogs, is_pick
 from .const import DOMAIN
 from .favorites import KINDS, ORDERS, kind_of
+from .record import LEAD_IN
+from .sound import RANGES
 
 if TYPE_CHECKING:
     from . import Kayato
@@ -67,6 +71,7 @@ DOES: dict[str, Any] = {
     "title": SECOND, "cue": bool, "take": None, "drop": vol.Any(None, SECOND), "put": str, "turn": None, "side": vol.All(int, vol.Range(min=0, max=100)), "off": None, "player": str, "heard": None,
     "favorite": {vol.Required("uri"): vol.All(str, vol.Length(max=500)), vol.Required("on"): bool},
     "favorite_move": {vol.Required("uri"): str, vol.Required("by"): vol.In([-1, 1])}, "favorites_by": vol.In(ORDERS),
+    "tone": {vol.Required("name"): vol.In([*RANGES, "needle"]), vol.Required("value"): vol.Any(bool, vol.Coerce(float))}, "allow_noise": None,
     "ear": vol.All(vol.Coerce(float), vol.Range(min=-3, max=8)), "print": bool,
     # which pressing of an album, and the colour of its vinyl: None as the pressing says
     "version": {vol.Required("uri"): str, vol.Required("id"): vol.Any("", vol.All(str, is_pick_or_fail))},
@@ -121,6 +126,10 @@ async def do(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
             s.heard()
         case "ear":
             s.set_ear(value)
+        case "tone":
+            kayato.tune(value["name"], bool(value["value"]) if value["name"] == "needle" else value["value"])
+        case "allow_noise":
+            await kayato.allow_noise()
         case "print":
             s.set_print(value)
         case "favorite":
@@ -224,9 +233,44 @@ class CoverView(HomeAssistantView):
         return web.Response(body=got[1], content_type=got[0], headers={"Cache-Control": f"private, max-age={age}", "X-Content-Type-Options": "nosniff"})
 
 
+class SoundView(HomeAssistantView):
+    """The noise of the groove for Music Assistant, which cannot sign in: a part of the address is the secret."""
+
+    url = f"/api/{DOMAIN}/sound/{{key}}/{{name}}.wav"
+    name = f"api:{DOMAIN}:sound"
+    requires_auth = False
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Remembers Home Assistant."""
+        self.hass = hass
+
+    async def get(self, request: web.Request, key: str, name: str) -> web.StreamResponse:
+        """`groove` is the silence before the music, `needle` the noise, which never ends."""
+        try:
+            sound = _kayato(self.hass).sound
+        except HomeAssistantError:
+            return web.Response(status=HTTPStatus.NOT_FOUND)
+        if not compare_digest(key.encode(), sound.key.encode()) or name not in ("groove", "needle"):
+            return web.Response(status=HTTPStatus.NOT_FOUND)
+        if name == "groove":
+            return web.Response(body=noises.silence(LEAD_IN), content_type="audio/wav")
+        lands = sound.lands()
+        await sound.ready()
+        response = web.StreamResponse(headers={"Content-Type": "audio/wav", "Cache-Control": "no-store"})
+        await response.prepare(request)
+        with suppress(ConnectionResetError):
+            await response.write(noises.wav(None))
+            for turn in noises.stream(int(sound.tone.noise), lands):
+                # what is not wanted yet waits here
+                for at in range(0, len(turn), 1 << 16):
+                    await response.write(turn[at : at + (1 << 16)])
+        return response
+
+
 @callback
 def register(hass: HomeAssistant) -> None:
     """Once for the life of Home Assistant."""
     for command in (subscribe, do, search, players, stand, favorites, versions, logo):
         websocket_api.async_register_command(hass, command)
     hass.http.register_view(CoverView(hass))
+    hass.http.register_view(SoundView(hass))

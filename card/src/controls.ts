@@ -43,7 +43,7 @@ export class Controls extends Card<Config> {
       el('div', { class: 'now' }, p.disc, click(el('button', { class: 'words' }, p.title, p.who, p.side), () => windows.menu()), this.mark.root, key('choose', 'search', 'choose_short', () => windows.choose(false))),
       el('div', { class: 'track' }, p.now, p.groove, p.end),
       el('div', { class: 'keys first' }, key('back', 'back', 'previous', () => link.do('step', -1)), key('start', 'play', 'start', () => link.do('start'), true), key('next', 'next', 'next', () => link.do('step', 1)), key('cue', 'lift', 'lift', () => link.do('cue', !s()?.cue_up), true)),
-      c.keys !== false && el('div', { class: 'keys' }, key('slow', null, 'speed_33', () => link.do('fast', false), true), key('fast', null, 'speed_45', () => link.do('fast', true), true), key('turn', 'turn', 'turn', () => link.do('turn')), key('lid', 'lid', 'lid', () => link.do('lid', !s()?.lid), true), key('off', 'off', 'off', () => link.do('off')), key('favorites', 'heart', 'favorites', () => windows.choose(true))),
+      c.keys !== false && el('div', { class: 'keys' }, key('slow', null, 'speed_33', () => link.do('fast', false), true), key('fast', null, 'speed_45', () => link.do('fast', true), true), key('turn', 'turn', 'turn', () => link.do('turn')), key('lid', 'lid', 'lid', () => link.do('lid', !s()?.lid), true), key('off', 'off', 'off', () => link.do('off')), key('favorites', 'heart', 'favorites', () => windows.choose(true)), key('tone', 'tone', 'tone', () => windows.tone(), true)),
       c.volume !== false && el('div', { class: 'out' }, p.where, el('label', { class: 'level' }, this.level.root), p.level = el('output', { class: 'print' })));
   }
   protected override shut(): void { clearInterval(this.tick); this.held = null; }
@@ -102,6 +102,7 @@ export class Controls extends Card<Config> {
     on('slow', !s.fast);
     on('fast', s.fast);
     on('lid', s.lid);
+    on('tone', Object.values(s.tone).some(Boolean));
     for (const id of ['back', 'next', 'turn', 'off', 'start']) if (p[id]) (p[id] as HTMLButtonElement).disabled = !r && !(id === 'start' && started);
     if (r && p.turn) (p.turn as HTMLButtonElement).disabled = (s.side ^ 1) >= r.sides;
     p.where.querySelector('span')!.textContent = this.windows!.player(s);

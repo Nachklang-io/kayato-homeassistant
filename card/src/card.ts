@@ -86,7 +86,7 @@ class Deck extends Card<Config> {
     if (!this.bar.querySelector('.what')) {
       this.mark = w.heart((on) => { const r = this.link?.state?.record; if (r) this.link!.favor(r.uri, on); });
       this.bar.append(click(el('button', { class: 'what' }), () => w.menu()), this.mark.root, click(el('button', { class: 'where' }), () => void w.speakers()), el('label', { class: 'level' }, icon('speaker'), this.level.root),
-        click(el('button', { class: 'dim' }, this.t('figures')), () => { this.figures.hidden = !this.figures.hidden; this.numbers(); }), click(el('button', { class: 'gear', 'aria-label': this.t('settings'), title: this.t('settings') }, icon('gear')), () => w.settings()));
+        click(el('button', { class: 'gear', 'aria-label': this.t('tone'), title: this.t('tone') }, icon('tone')), () => w.tone()), click(el('button', { class: 'dim' }, this.t('figures')), () => { this.figures.hidden = !this.figures.hidden; this.numbers(); }), click(el('button', { class: 'gear', 'aria-label': this.t('settings'), title: this.t('settings') }, icon('gear')), () => w.settings()));
       this.place_key();
     }
     this.mark!.root.hidden = !s.record;

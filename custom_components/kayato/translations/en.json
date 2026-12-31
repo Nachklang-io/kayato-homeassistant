@@ -66,6 +66,9 @@
       },
       "favorite_title": {
         "name": "Title is a favorite"
+      },
+      "needle_sound": {
+        "name": "Sound of the needle landing"
       }
     },
     "button": {
@@ -96,6 +99,21 @@
       },
       "volume": {
         "name": "Volume"
+      },
+      "bass": {
+        "name": "Bass"
+      },
+      "treble": {
+        "name": "Treble"
+      },
+      "balance": {
+        "name": "Balance"
+      },
+      "pitch": {
+        "name": "Pitch (semitones)"
+      },
+      "noise": {
+        "name": "Crackle and noise"
       }
     },
     "select": {

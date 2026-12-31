@@ -7,6 +7,6 @@ CONF_LIMIT = "volume_limit"
 FILES = "/kayato_files"
 CONF_ARCHIVES = "archives"
 CONF_KEY = "discogs_key"
-VERSION = "0.5.2"
+VERSION = "0.6.0"
 # MusicBrainz and Discogs want to know which program asks, and where it comes from
 AGENT = f"KAYATO-HomeAssistant/{VERSION} ( https://github.com/Nachklang-io/kayato-homeassistant )"

@@ -8,7 +8,10 @@ export interface State {
   sound: 'off' | 'asked' | 'on' | 'failed'; delay: number | null; lead: number; note: string; note_at: number; side: number; cut: number;
   record: { uri: string; name: string; artist: string; size: number; rpm: number; sides: number; image: string | null; favorite: boolean } & Worn | null;
   groove: { secs: number; cuts: Cut[] } | null;
+  tone: Tone; trouble: string;
 }
+/// How the record sounds: decibels, per cent, semitones.
+export interface Tone { bass: number; treble: number; balance: number; pitch: number; noise: number; needle: boolean }
 /// What is known of the record's pressing: the labels of both sides, the vinyl, the pictures of its sleeve.
 export interface Worn { labels: (string | null)[]; ink: Dye | null; dye: string; own_dye: boolean; pick: string; busy: boolean; pages: string[]; discogs?: string }
 /// A sleeve in the record stand.

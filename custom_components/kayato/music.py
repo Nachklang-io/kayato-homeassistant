@@ -16,6 +16,7 @@ from .favorites import kind_of
 from .finder import Ask
 from .pictures import Pictures
 from .record import Track
+from .sound import REST, Sound, is_groove
 from .stack import Report
 
 if TYPE_CHECKING:
@@ -41,7 +42,8 @@ class Music:
     def __init__(self, hass: HomeAssistant, pictures: Pictures) -> None:
         """Nothing is connected before it is needed: Music Assistant may start later."""
         self.hass, self.pictures = hass, pictures
-        self._sides: dict[str, list[str]] = {}
+        self._sides: dict[str, tuple[list[str], bool]] = {}
+        self.sound: Sound | None = None
 
     @property
     def mass(self) -> MusicAssistantClient:
@@ -67,19 +69,24 @@ class Music:
                 return
             if event.object_id != queue or not (q := self.mass.player_queues.get(queue)):
                 return
-            report(self._report(name, q))
+            report(self._report(name, q, self._runs_in(name)))
 
         return self.mass.subscribe(news, (EventType.QUEUE_UPDATED, EventType.QUEUE_TIME_UPDATED, EventType.PLAYER_UPDATED))
 
+    def _runs_in(self, player: str) -> bool:
+        return self._sides.get(player, ([], False))[1]
+
     @staticmethod
-    def _report(player: str, q: Any) -> Report:
+    def _report(player: str, q: Any, runs_in: bool = False) -> Report:
         media = q.current_item and q.current_item.media_item
-        return Report(player, q.state == "playing", q.current_index, media.uri if media else None, q.elapsed_time, q.elapsed_time_last_updated, q.ended)
+        # the silent groove lies before the first title and has no number
+        index = q.current_index - 1 if runs_in and q.current_index is not None else q.current_index
+        return Report(player, q.state == "playing", index, media.uri if media and not (index == -1 and is_groove(media.uri)) else None, q.elapsed_time, q.elapsed_time_last_updated, q.ended)
 
     async def look(self, player: str) -> Report | None:
         """Where the player is just now."""
         queue = await self.mass.player_queues.get_active_queue(self._queue(self._need(player)))
-        return self._report(player, queue) if queue else None
+        return self._report(player, queue, self._runs_in(player)) if queue else None
 
     # -- players -----------------------------------------------------------------------------------------------------
 
@@ -118,8 +125,8 @@ class Music:
             return player
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_player")
 
-    async def load(self, player: str, uris: list[str]) -> None:
-        """Lays a side into the player's queue."""
+    async def load(self, player: str, uris: list[str], runs_in: bool = False) -> None:
+        """Lays a side into the player's queue; if it `runs_in`, with the silent groove before it."""
         from music_assistant_models.enums import QueueOption, RepeatMode  # noqa: PLC0415
 
         queues, queue = self.mass.player_queues, self._queue(self._need(player))
@@ -129,21 +136,36 @@ class Music:
             await queues.shuffle(queue, False)
         if now and now.repeat_mode != RepeatMode.OFF:
             await queues.repeat(queue, RepeatMode.OFF)
-        await queues.play_media(queue, uris, option=QueueOption.ADD)
-        self._sides[player] = uris
+        await queues.play_media(queue, [self.sound.run_in(), *uris] if runs_in and self.sound else uris, option=QueueOption.ADD)
+        self._sides[player] = uris, runs_in
 
-    async def play(self, player: str, index: int, seek: int) -> None:
-        """Plays from a title's second."""
+    async def prepare(self, player: str) -> None:
+        """The tone, the pitch and the noise."""
+        if self.sound:
+            p = self._need(player)
+            await self.sound.before(p.player_id, self._queue(p))
+
+    async def play(self, player: str, index: int, seek: int, lands: bool = False) -> None:
+        """Plays from a title's second; before the first title is the silent groove. `lands`: the needle comes down there."""
         queue = self._queue(self._need(player))
         there = self.mass.player_queues.get(queue)
-        uris = self._sides.get(player, [])
-        if uris and there and there.items < len(uris):  # somebody has emptied it
-            await self.load(player, uris)
-        await self.mass.player_queues.play_index(queue, index, seek)
+        uris, runs_in = self._sides.get(player, ([], False))
+        if uris and there and there.items < len(uris) + runs_in:  # somebody has emptied it
+            await self.load(player, uris, runs_in)
+        if self.sound:
+            self.sound.land(lands)
+        await self.mass.player_queues.play_index(queue, index + runs_in, seek)
 
     async def pause(self, player: str) -> None:
         """Silence."""
         await self.mass.player_queues.pause(self._queue(self._need(player)))
+        self.leave(player)
+
+    @callback
+    def leave(self, player: str, taken: bool = False) -> None:
+        """The needle is up. If somebody else has taken the player, it is given back at once."""
+        if self.sound and (p := self.player(player)):
+            self.sound.after(p.player_id, 0 if taken else REST)
 
     async def volume(self, player: str, level: float) -> None:
         """The volume of the player, or of its group."""

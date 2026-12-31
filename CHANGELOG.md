@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- Sound: bass, treble, balance and pitch, as a dialog on the turntable and the control card and as entities.
+- Crackle and noise of the groove under the music, as loud as you like, and the sound of the needle when it lands. Both are made here and mixed in by Music Assistant; no add-on is needed.
+- The speakers get their own settings back soon after the needle is up.
+
 ## 0.5.2
 
 - Touching the turntable opens its dialogs and leaves them open: the same touch no longer hits them again.

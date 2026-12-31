@@ -16,8 +16,8 @@ from . import arm
 from .record import LEAD_IN, Record, Side
 
 _LOGGER = logging.getLogger(__name__)
-# a side in a player's queue: player, album, side, and how often the album was pressed anew
-type Key = tuple[str, str, int, int]
+# a side in a player's queue: player, album, side, how often the album was pressed anew, and whether the groove before it sounds
+type Key = tuple[str, str, int, int, bool]
 # seconds: how long a hand needs for a record, how long the player may take to sound
 HAND = {"put": 2.4, "turn": 1.7, "off": 1.8}
 PATIENCE = 20.0
@@ -50,17 +50,23 @@ class Report:
 class Music(Protocol):
     """What plays the titles."""
 
-    async def load(self, player: str, uris: list[str]) -> None:
-        """Lay the titles ready without playing them."""
+    async def load(self, player: str, uris: list[str], runs_in: bool = False) -> None:
+        """Lay the titles ready without playing them; if it `runs_in`, the groove before them too."""
 
-    async def play(self, player: str, index: int, seek: int) -> None:
-        """Play the title `index` from second `seek`."""
+    async def prepare(self, player: str) -> None:
+        """Give the player the tone of the record; does nothing when it has it."""
+
+    async def play(self, player: str, index: int, seek: int, lands: bool = False) -> None:
+        """Play the title `index` from second `seek`; -1 is the groove before the first. `lands`: with the needle's landing."""
 
     async def look(self, player: str) -> Report | None:
         """Where the player is just now."""
 
     async def pause(self, player: str) -> None:
         """Be silent."""
+
+    def leave(self, player: str, taken: bool = False) -> None:
+        """The player is somebody else's now."""
 
     async def volume(self, player: str, level: float) -> None:
         """Set the volume, 0 to 1."""
@@ -94,6 +100,8 @@ class Stack:
         self.holder: object | None = None
         # sound
         self.sound = "off"
+        # the groove itself is heard, from the moment when the needle touches it
+        self.runs_in = False
         self.latency: dict[str, float] = {}
         self.ear: dict[str, float] = {}
         self.delay: float | None = None
@@ -191,6 +199,15 @@ class Stack:
                 self.volume = level
         self._go()
 
+    def retune(self, runs_in: bool) -> None:
+        """The record is to sound otherwise: a player that sounds begins anew where the needle is."""
+        self.runs_in = runs_in
+        if self.sound in ("asked", "on"):
+            self._turn += 1
+            self.at, self.stamp = self.place(), max(self._clock(), self.stamp)
+            self.sound, self.hold, self._quiet, self._fresh = "off", None, None, False
+        self._go()
+
     def set_lid(self, is_open: bool) -> None:
         """The dust cover."""
         self.lid = is_open
@@ -246,6 +263,8 @@ class Stack:
         self.phase, self._yaw = "lead", self._yaw if self.phase != "rest" else arm.REST
         self.touch = now + arm.RISE + arm.travel(self._yaw, to) + arm.FALL
         self._land(sec, self.touch)
+        if self.player and not self.cue_up:
+            self._do(self._prepare(self.player))  # while the arm is on its way there is time for it
         self._go()
 
     def stop(self) -> None:
@@ -420,9 +439,12 @@ class Stack:
     def _target(self) -> tuple[float, float]:
         """When the next sound belongs, and which second of the side it is."""
         now = self._clock()
+        if self._fresh and self.runs_in:
+            return self.stamp, self.at
         if self._fresh:
             return self.stamp + max(0.0, LEAD_IN - self.at), max(LEAD_IN, self.at)
-        when = max(now + self.lead, self.stamp + max(0.0, LEAD_IN - self.at))
+        first = 0.0 if self.runs_in else LEAD_IN
+        when = max(now + self.lead, self.stamp + max(0.0, first - self.at))
         return when, self._free(when)
 
     def _go(self) -> None:
@@ -458,6 +480,7 @@ class Stack:
             elif now >= self._quiet + 1.5:  # paused elsewhere: the lift shows it
                 self.at, self.runs, self.cue_up, self.sound = self.place(self._quiet), False, True, "off"
                 self._turn += 1
+                self._music.leave(self.player or "")
             else:
                 due.append(self._quiet + 1.5)
         if self.phase == "play" and side and self.runs and self.hold is None:
@@ -503,7 +526,7 @@ class Stack:
 
     def _key(self) -> Key:
         assert self.player and self.record
-        return self.player, self.record.uri, self.side, self._pressed
+        return self.player, self.record.uri, self.side, self._pressed, self.runs_in
 
     def _do(self, job: Any) -> None:
         task = asyncio.get_running_loop().create_task(job)
@@ -524,13 +547,18 @@ class Stack:
             return False
         return True
 
+    async def _prepare(self, player: str) -> None:
+        async with self._lock:
+            if player == self.player and self.phase == "lead" and self.sound == "off":
+                await self._try(self._music.prepare(player))
+
     async def _load(self, key: Key) -> None:
         async with self._lock:
             side = self.groove()
             if not side or not self.player or not self.record or self._key() != key:
                 self._loading = None
                 return
-            done = await self._try(self._music.load(key[0], [c.uri for c in side.cuts]))
+            done = await self._try(self._music.load(key[0], [c.uri for c in side.cuts], key[4]))
             self._loading = None
             if done:
                 self._loaded = key
@@ -545,19 +573,23 @@ class Stack:
         side = self.groove()
         assert side and self.player
         self._turn += 1
-        index, into = side.find(sec)
+        index, into = (-1, max(0.0, sec)) if self.runs_in and sec < side.cuts[0].at else side.find(sec)
         self.sound, self._due_at, self._asked, self._heard_at = "asked", when, 0.0, None
+        lands = self._fresh
         if self._fresh:
             self.hold = max(sec, self.at)
         self._ask_index, self._ask_seek = index, int(into)
-        self._do(self._play(self._turn, self.player, index, int(into)))
+        self._do(self._play(self._turn, self.player, index, int(into), lands))
 
-    async def _play(self, turn: int, player: str, index: int, seek: int) -> None:
+    async def _play(self, turn: int, player: str, index: int, seek: int, lands: bool) -> None:
         async with self._lock:
             if turn != self._turn or self.sound != "asked":
                 return
+            await self._try(self._music.prepare(player))
+            if turn != self._turn or self.sound != "asked":
+                return
             self._asked = self._clock()
-            done = await self._try(self._music.play(player, index, seek))
+            done = await self._try(self._music.play(player, index, seek, lands))
         if done and turn == self._turn:
             self._do(self._watch(turn, player))
         if not done and turn == self._turn:
@@ -613,15 +645,22 @@ class Stack:
         side = self.groove()
         if r.player != self.player or not side:
             return
-        ours = r.index is not None and r.index < len(side.cuts) and r.uri in (None, side.cuts[r.index].uri)
+        first = self.runs_in and r.index == -1 and r.uri is None
+        ours = first or (r.index is not None and 0 <= r.index < len(side.cuts) and r.uri in (None, side.cuts[r.index].uri))
+
+        def second(index: int) -> float:
+            return side.cuts[index].at if index >= 0 else 0.0
+        # the groove before the first title is so short that a report may come only after it
+        near = r.index == self._ask_index or (self._ask_index == -1 and r.index == 0)
         if self.sound == "off":
             if r.uri and not ours:
                 self._loaded = None
             return
         if self.sound != "on":
-            if not self._asked or r.updated < self._asked or not r.playing or not ours or r.index != self._ask_index:
+            if not self._asked or r.updated < self._asked or not r.playing or not ours or not near:
                 return
-            gone = r.elapsed - self._ask_seek
+            assert r.index is not None
+            gone = second(r.index) + r.elapsed - second(self._ask_index) - self._ask_seek
             # many players say "playing" as soon as they are asked: only when their clock goes on they are believed
             if gone < 0 or gone > 60 or self._clock() - (r.updated - gone) < MOVED:
                 return
@@ -633,6 +672,7 @@ class Stack:
         elif r.uri and not ours:
             # somebody plays something else there: the player is theirs
             self.sound, self._loaded = "off", None
+            self._music.leave(r.player, True)
             self._home()
             self.say("taken")
             self._go()
@@ -649,10 +689,11 @@ class Stack:
         self._quiet = None
         now = self._clock()
         # at the change of titles the figures are mixed up for a moment
-        if r.index == self._ask_index and now < self._asked + SETTLE and side.cuts[r.index].secs - self._ask_seek > SETTLE + 4:
-            self._learn(r.updated - r.elapsed + self._ask_seek)
+        lasts = side.cuts[0].secs if self._ask_index < 0 else side.cuts[self._ask_index].secs - self._ask_seek
+        if near and now < self._asked + SETTLE and lasts > SETTLE + 4:
+            self._learn(r.updated - second(r.index) - r.elapsed + second(self._ask_index) + self._ask_seek)
         # what the ear hears is a little behind what the player says
-        at = side.cuts[r.index].at + r.elapsed + (now - r.updated) - self.ear.get(self.player, 0.0)
+        at = second(r.index) + r.elapsed + (now - r.updated) - self.ear.get(self.player, 0.0)
         here = self.place(now)
         if self.runs and r.index + 1 < len(side.cuts) and at < side.cuts[r.index + 1].at <= here < side.cuts[r.index + 1].at + MIXED and here - at < 2 * MIXED:
             return  # the title before is still named, though the next one has begun

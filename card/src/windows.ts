@@ -1,7 +1,7 @@
 /// The dialogs that all cards share: records, titles, speakers, pressings, colours, sleeves and settings.
-import { LETTERS, click, clock, el, heart, type Kids } from './dom';
+import { LETTERS, click, clock, dial, el, heart, type Kids } from './dom';
 import { COLOURS, LOOKS, SWATCH, sample } from './ink';
-import { kind_of, type Album, type Favorites, type Kind, type Link, type Mix, type State, type Versions } from './link';
+import { kind_of, type Album, type Favorites, type Kind, type Link, type Mix, type State, type Tone, type Versions } from './link';
 import { prepare } from './logo';
 import { Look, type Seen } from './look';
 import type { Word } from './words';
@@ -173,6 +173,32 @@ export class Windows {
     };
     this.end();
     if (this.link.state?.record) { draw(this.link.state); this.again = draw; }
+  }
+  /// Tone, pitch, and what is heard of the groove itself. The player begins anew for it, so only a slider that is let go counts.
+  tone(): void {
+    const tongue = document.documentElement.lang || undefined, signed = (unit: string, digits = 0) => (v: number): string => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toLocaleString(tongue, { maximumFractionDigits: digits })}${unit}`;
+    const set = (name: keyof Tone, value: number | boolean): void => this.link.do('tone', { name, value });
+    const side = (v: number): string => (v ? `${this.t(v < 0 ? 'left' : 'right')} ${Math.abs(v)}` : this.t('middle'));
+    const dials = ([['bass', -10, 10, 1, signed(' dB')], ['treble', -10, 10, 1, signed(' dB')], ['balance', -100, 100, 5, side], ['pitch', -12, 12, 0.5, signed('', 1)], ['noise', 0, 100, 5, (v) => (v ? `${v} %` : this.t('t_off'))]] as [Exclude<keyof Tone, 'needle'>, number, number, number, (v: number) => string][])
+      .map(([name, min, max, step, say]) => [name, dial(this.t(`t_${name}`), min, max, step, say, (v) => set(name, v))] as const);
+    const needle = el('input', { type: 'checkbox' }), trouble = el('div', { class: 'trouble', role: 'status' }), roots = dials.map(([, d]) => d.root);
+    needle.addEventListener('change', () => set('needle', needle.checked));
+    let was: string | null = null;
+    const draw = (s: State): void => {
+      for (const [name, d] of dials) d.follow(s.tone[name]);
+      needle.checked = s.tone.needle;
+      if (s.trouble === was) return;
+      was = s.trouble;
+      trouble.hidden = !was;
+      trouble.replaceChildren(...(was ? [el('span', {}, this.t(was as Word))] : []), ...(was === 'noise_method' ? [click(el('button', { class: 'main' }, this.t('allow_noise')), () => this.link.do('allow_noise'))] : []));
+    };
+    this.end();
+    const s = this.link.state;
+    if (!s) { this.say(this.t('off_line')); return; }
+    this.show(this.t('tone'), trouble, ...roots.slice(0, 4), el('p', { class: 'dim' }, this.t('pitch_help')), el('h3', {}, this.t('groove')), roots[4], el('label', { class: 'only' }, needle, this.t('needle')),
+      el('p', { class: 'dim' }, this.t('tone_help')), el('div', { class: 'acts' }, click(el('button', {}, this.t('reset')), () => { for (const [name, d] of dials) { d.follow(0, true); set(name, 0); } set('needle', false); })));
+    draw(s);
+    this.again = draw;
   }
   /// A sleeve on the whole screen: front, back, what else was in it.
   sleeve(s: Seen, at = 0): void { if (this.dialog.open) this.dialog.close(); void this.look.open(s, at); }

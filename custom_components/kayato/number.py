@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 from homeassistant.components.number import NumberEntity, NumberMode
-from homeassistant.const import PERCENTAGE
+from homeassistant.const import PERCENTAGE, EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import KayatoEntry
 from .entity import Part
+from .sound import RANGES
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: KayatoEntry, add: AddConfigEntryEntitiesCallback) -> None:
-    """Two."""
-    add([Tonearm(entry, "tonearm"), Volume(entry, "volume")])
+    """The arm, the volume, and one for everything that can be set about the sound."""
+    add([Tonearm(entry, "tonearm"), Volume(entry, "volume"), *(Tuned(entry, name) for name in RANGES)])
 
 
 class _Number(Part, NumberEntity):
@@ -70,3 +71,24 @@ class Volume(_Number):
     async def async_set_native_value(self, value: float) -> None:
         """Turns it."""
         self.stack.set_volume(value / 100)
+
+
+class Tuned(_Number):
+    """Bass, treble, balance, pitch or noise."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, entry: KayatoEntry, key: str) -> None:
+        """`key` is one of RANGES."""
+        super().__init__(entry, key)
+        self._attr_native_min_value, self._attr_native_max_value, self._attr_native_step = RANGES[key]
+        self._attr_native_unit_of_measurement = {"bass": "dB", "treble": "dB", "pitch": None}.get(key, PERCENTAGE)
+
+    @property
+    def native_value(self) -> float:
+        """As it is set."""
+        return getattr(self.kayato.sound.tone, str(self.translation_key))
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Sets it."""
+        self.kayato.tune(str(self.translation_key), value)

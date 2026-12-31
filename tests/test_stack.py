@@ -45,15 +45,23 @@ class Player:
         return asyncio.get_running_loop().time()
 
     def tell(self, elapsed=None, uri=None, ended=False):
-        u = uri or (self.uris[self.index] if self.uris else None)
+        u = uri or (self.uris[self.index] if self.uris and self.index >= 0 else None)
         self.stack.report(Report(PLAYER, self.playing, self.index, u, self.now() - self.base if elapsed is None else elapsed, self.now(), ended))
 
-    async def load(self, player, uris):
+    async def load(self, player, uris, runs_in=False):
         self.calls.append(("load", len(uris)))
-        self.uris = uris
+        self.uris, self.runs_in = uris, runs_in
         await asyncio.sleep(0.3)
 
-    async def play(self, player, index, seek):
+    async def prepare(self, player):
+        self.calls.append(("prepare",))
+
+    def leave(self, player, taken=False):
+        self.calls.append(("leave", taken))
+
+    async def play(self, player, index, seek, lands=False):
+        self.lands = lands
+        assert index >= 0 or self.runs_in
         self.calls.append(("play", index, seek, round(self.now(), 2)))
         self.turn += 1
         turn = self.turn
@@ -72,7 +80,7 @@ class Player:
     async def look(self, player):
         if self.eager and not self.playing:  # says that it plays before it sounds
             return Report(PLAYER, True, self.calls[-1][1], None, float(self.calls[-1][2]), self.now())
-        return Report(PLAYER, self.playing, self.index, self.uris[self.index], self.now() - self.base if self.playing else 0, self.now())
+        return Report(PLAYER, self.playing, self.index, self.uris[self.index] if self.index >= 0 else None, self.now() - self.base if self.playing else 0, self.now())
 
     async def pause(self, player):
         self.calls.append(("pause",))
@@ -132,6 +140,48 @@ def test_start_hides_what_the_player_needs():
         # learned to 1.5 s, the sound comes right two seconds after the touch
         assert s.delay == pytest.approx(0, abs=0.05) and plays(p)[0][3] == pytest.approx(touch + LEAD_IN - 1.5, abs=0.05)
         assert s.place() == pytest.approx(LEAD_IN + p.now() - p.base, abs=0.1)
+    run(t, latency={PLAYER: 1.5})
+
+
+def test_the_groove_sounds_when_the_needle_touches_it():
+    async def t(s, p):
+        s.retune(True)
+        s.press_start()
+        touch = s.touch
+        await asyncio.sleep(12)
+        assert plays(p)[0][1:3] == (-1, 0) and p.lands and s.sound == "on"
+        assert plays(p)[0][3] == pytest.approx(touch - 1.5, abs=0.05) and s.delay == pytest.approx(0, abs=0.05)
+        assert s.latency[PLAYER] == pytest.approx(1.5, abs=0.05)
+        # Music Assistant goes on to the first title
+        p.index, p.base = 0, p.base + LEAD_IN
+        p.tell()
+        assert s.place() == pytest.approx(LEAD_IN + p.now() - p.base, abs=0.1) and s.latency[PLAYER] == pytest.approx(1.5, abs=0.05)
+        # another tone: the same place again, but nobody lifts the needle
+        here = s.place()
+        s.retune(True)
+        await asyncio.sleep(6)
+        assert s.sound == "on" and not p.lands and s.place() == pytest.approx(here + 6, abs=1.0)  # whole seconds only
+        assert plays(p)[-1][1] == 0 and plays(p)[-1][2] == pytest.approx(here - LEAD_IN + 1.5, abs=1.1)
+        # without the noise the queue begins with the music again
+        s.retune(False)
+        await asyncio.sleep(8)
+        assert not p.runs_in and s.sound == "on" and s.place() == pytest.approx(LEAD_IN + p.now() - p.base, abs=0.2)
+    run(t, latency={PLAYER: 1.5})
+
+
+def test_a_first_report_from_the_first_title():
+    async def t(s, p):
+        s.retune(True)
+        s.press_start()
+        while not plays(p):
+            await asyncio.sleep(0.1)
+        await asyncio.sleep(1.4)
+        p.turn += 1  # the groove has gone by before anything was said
+        await asyncio.sleep(3)
+        began = p.now() - 3
+        p.index, p.base, p.playing = 0, began + LEAD_IN, True
+        p.tell()
+        assert s.sound == "on" and s.place() == pytest.approx(3, abs=0.1)
     run(t, latency={PLAYER: 1.5})
 
 
@@ -278,7 +328,7 @@ def test_someone_else_takes_the_player():
         n = len(p.calls)
         p.tell(uri="other://song")
         await asyncio.sleep(6)
-        assert s.phase == "rest" and s.note == "taken" and len(p.calls) == n
+        assert s.phase == "rest" and s.note == "taken" and p.calls[n:] == [("leave", True)]
         s.start()
         await asyncio.sleep(12)
         assert ("load", 3) in p.calls[n:] and s.sound == "on"

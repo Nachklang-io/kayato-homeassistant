@@ -66,6 +66,9 @@
       },
       "favorite_title": {
         "name": "Titel ist Favorit"
+      },
+      "needle_sound": {
+        "name": "Aufsetzgeräusch der Nadel"
       }
     },
     "button": {
@@ -96,6 +99,21 @@
       },
       "volume": {
         "name": "Lautstärke"
+      },
+      "bass": {
+        "name": "Bass"
+      },
+      "treble": {
+        "name": "Höhen"
+      },
+      "balance": {
+        "name": "Balance"
+      },
+      "pitch": {
+        "name": "Tonhöhe (Halbtöne)"
+      },
+      "noise": {
+        "name": "Knistern und Rauschen"
       }
     },
     "select": {

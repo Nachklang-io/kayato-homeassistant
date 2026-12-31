@@ -73,6 +73,19 @@ search can also be switched off altogether. Pictures of Discogs are kept in memo
 The gear on a card replaces the KAYATO logo by yours, on the turntable, the controls and the stand. Best is a PNG or SVG of
 about 1040 × 160 pixels with a clear ground. An administrator of Home Assistant has to do this.
 
+### Sound
+
+The key with the sliders opens bass, treble, balance and pitch (up to 12 semitones up or down, the tempo stays), and what is
+heard of the groove itself: crackle and noise, and the needle when it lands. All of it is off at first.
+
+The tone is made by Music Assistant's own filters, the noise is laid over the music by Music Assistant. Both belong to the
+speakers: KAYATO sets them when the needle comes down and gives back what was there about 20 seconds after it is up. A change
+while music plays begins it anew at the same place, which takes the speakers a moment.
+
+For the noise Music Assistant has to send the speakers one continuous stream. Where it sends each title by itself, as it does
+to Sonos, the dialog says so and offers to switch over. That is a setting of the player in Music Assistant and stays so, also
+for other music. Music Assistant fetches the noise from Home Assistant, so it must reach it at its address in your network.
+
 ### Needle and sound
 
 Speakers in a network start late, often by one to several seconds. KAYATO learns how long yours need and tells them ahead, so
@@ -98,10 +111,10 @@ Every control is an entity, so it can be used on any other card and in automatio
 | Entity | |
 |---|---|
 | Media player | the whole turntable: play, pause (lifts the arm), stop, next, previous, volume, speakers |
-| Switches | start/stop, arm lift, name on the label, record is a favorite, title is a favorite |
+| Switches | start/stop, arm lift, name on the label, record is a favorite, title is a favorite, sound of the needle |
 | Cover | dust cover |
 | Selects | speed, side, title, speakers, put on a favorite |
-| Numbers | tonearm position (per cent of the side), volume |
+| Numbers | tonearm position (per cent of the side), volume, bass, treble, balance, pitch, crackle and noise |
 | Buttons | turn over, take off, next title, previous title, I hear it now |
 | Sensors | turntable (at rest, playing, lifted …) and needle to sound |
 
@@ -117,10 +130,11 @@ actions:
 ## Limits
 
 - The queue of the chosen player is replaced when the needle goes down, and its shuffle and repeat are switched off.
-- 45 on an album turns the platter faster, but not the music: a player cannot change its pitch.
+- 45 on an album turns the platter faster, but not the music: Music Assistant cannot play music faster.
 - Only the first 300 titles of a playlist are pressed.
 - When no real pressing with its sides is found, an album is divided into sides by its running time.
-- Sides play without the crackle and without the pauses between titles.
+- Sides play without the pauses between titles.
+- Tone and noise work for grouped speakers only as far as Music Assistant supports it for their kind.
 
 ## Development
 

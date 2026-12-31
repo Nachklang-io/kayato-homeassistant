@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from base64 import b64decode
 from collections.abc import Callable
+from dataclasses import asdict
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -31,6 +33,7 @@ from .finder import Finder
 from .music import Music
 from .pictures import Pictures
 from .shelf import STORE, Shelf
+from .sound import Sound
 from .stack import Stack
 
 PLATFORMS = [Platform.BUTTON, Platform.COVER, Platform.MEDIA_PLAYER, Platform.NUMBER, Platform.SELECT, Platform.SENSOR, Platform.SWITCH]
@@ -50,6 +53,10 @@ class Kayato:
         self.music = Music(hass, self.pictures)
         self.shelf = Shelf(self.music, Finder(session, self.pictures, lambda: entry.options.get(CONF_KEY, "").strip()), self.pictures, self._found, lambda: entry.options.get(CONF_ARCHIVES, True))
         self.stack = Stack(self.music, time.time, self._changed, entry.options.get(CONF_LIMIT, 60) / 100)
+        self.sound = self.music.sound = Sound(hass, lambda: self.music.mass, self._tuned)
+        self._sounds: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.sound")
+        self._trouble = ""
+        self._later: asyncio.TimerHandle | None = None
         self._store: Store[dict[str, Any]] = Store(hass, 1, DOMAIN)
         self._sleeves: Store[dict[str, Any]] = Store(hass, 1, STORE)
         self._logos: Store[dict[str, str]] = Store(hass, 1, f"{DOMAIN}.logo")
@@ -70,12 +77,46 @@ class Kayato:
             self.favorites.restore(hearts)
         if logo := await self._logos.async_load():
             self.logo = self.pictures.give(b64decode(logo["png"]))
+        if sound := await self._sounds.async_load():
+            self.sound.restore(sound)
+        self.stack.runs_in = self.sound.tone.runs_in
         if data := await self._store.async_load():
             self.stack.restore(data)
         else:
             self.stack.player = self._first
         if self.stack.player and (level := self.music.level(self.stack.player)) is not None:
             self.stack.volume = level
+
+    @callback
+    def _tuned(self) -> None:
+        """Something about the sound is another now."""
+        self._sounds.async_delay_save(self.sound.saved, 1)
+        if self.sound.trouble != self._trouble:
+            self._trouble = self.sound.trouble
+            if self._trouble:
+                self.stack.say(self._trouble)
+        self._changed()
+
+    @callback
+    def tune(self, name: str, value: float | bool) -> None:
+        """Changes the tone. The player begins anew for it, but only when the hand has come to rest."""
+        if not self.sound.set(name, value):
+            return
+        if self._later:
+            self._later.cancel()
+        self._later = self.hass.loop.call_later(0.7, self._retune)
+        self._tuned()
+
+    @callback
+    def _retune(self) -> None:
+        self._later = None
+        self.stack.retune(self.sound.tone.runs_in)
+
+    async def allow_noise(self) -> None:
+        """Lets the player be sent one continuous stream."""
+        if self.stack.player and (p := self.music.player(self.stack.player)):
+            await self.sound.allow(p.player_id)
+            self._retune()
 
     @callback
     def _found(self, uri: str) -> None:
@@ -125,6 +166,7 @@ class Kayato:
         if state["groove"]:
             for cut in state["groove"]["cuts"]:
                 cut["favorite"] = cut["uri"] in self.favorites
+        state["tone"], state["trouble"] = asdict(self.sound.tone), self.sound.trouble
         state["shelf"], state["logo"], state["favorites"] = self.shelf.count, self.logo, self.hearts
         return state
 
@@ -205,7 +247,11 @@ class Kayato:
 
     async def close(self) -> None:
         """Silence."""
+        if self._later:
+            self._later.cancel()
         await self.stack.close()
+        await self.sound.close()
+        await self._sounds.async_save(self.sound.saved())
         await self.shelf.close()
         await self._store.async_save(self.stack.saved())
         await self._sleeves.async_save(self.shelf.saved())
@@ -260,6 +306,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: KayatoEntry) -> bool:
             return
         if mass is not heard["mass"]:
             heard["mass"] = mass
+            for player in list(kayato.sound.borrowed):
+                if kayato.stack.phase == "rest":  # left behind by a stop in the middle of a record
+                    kayato.sound.after(player, 5)
             heard["stop"] = kayato.music.listen(kayato.stack.report, kayato.stack.player_volume, lambda: kayato.stack.player)
 
     listen()
@@ -297,3 +346,4 @@ async def async_remove_entry(hass: HomeAssistant, entry: KayatoEntry) -> None:
     await Store(hass, 1, STORE).async_remove()
     await Store(hass, 1, f"{DOMAIN}.logo").async_remove()
     await Store(hass, 1, f"{DOMAIN}.favorites").async_remove()
+    await Store(hass, 1, f"{DOMAIN}.sound").async_remove()
