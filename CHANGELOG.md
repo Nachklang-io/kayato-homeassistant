@@ -1,0 +1,22 @@
+# Changelog
+
+## 0.4.0
+
+- Full screen for the record stand and the carousel, also in the app and on the iPhone.
+
+## 0.3.0
+
+- Favorites: albums, playlists and songs, in your own order or by the alphabet, on all cards and as entities.
+- Playlists and single songs can be put on as records.
+- One key, FAVORITES, in place of LYRICS, YT SEARCH, TITLE, COVERS and NOISE.
+
+## 0.2.0
+
+- The turntable alone; the amplifier and the action `kayato.power` are gone.
+- Real pressings: sides, labels, sleeves, coloured vinyl and picture discs from MusicBrainz, the Cover Art Archive and Discogs.
+- New cards: the controls, and a record stand that a double click turns into a carousel.
+- Every control is an entity. The logo can be replaced.
+
+## 0.1.0
+
+- First prototype.

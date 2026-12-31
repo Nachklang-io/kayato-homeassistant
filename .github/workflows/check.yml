@@ -33,3 +33,21 @@ jobs:
         working-directory: card
       - name: The built card belongs to its source
         run: node card/build.mjs && git diff --exit-code custom_components
+  # a new version in the manifest becomes a release, as soon as it has passed; HACS shows its number
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [hassfest, tests]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: release
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          version=$(jq -r .version custom_components/kayato/manifest.json)
+          if gh release view "v$version" >/dev/null 2>&1; then echo "v$version is there already"; exit 0; fi
+          awk -v v="## $version" '$0 == v { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "CHANGELOG.md says nothing about $version"; exit 1; }
+          gh release create "v$version" --target "$GITHUB_SHA" --title "$version" --notes-file notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
