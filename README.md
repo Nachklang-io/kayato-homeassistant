@@ -44,13 +44,43 @@ Everybody who opens the dashboard sees the same record, the same needle and the 
 **KAYATO Control** (`kayato-control-card`) has the same controls as large keys, for wall tablets and phones. The bar is the
 side of the record: tap or drag the needle to another place. `logo`, `keys` and `volume` can be switched off.
 
-**KAYATO Covers** (`kayato-covers-card`) is a record stand with what was played last and your library. Flip through it by
-swiping, with the wheel or with the arrow keys. A tap on the front sleeve turns it over, a **double tap** makes a carousel of
-the stand and back. The key at the top
-right shows the front sleeve on the **whole screen**: swipe through its front, back and further pictures, two fingers or a
-double tap bring it nearer. Escape or the same key brings the dashboard back. The heart below shows only the
-favorites. `view: stand` or `carousel` and `favorites: true` set how it begins, `library: false` leaves only records that were
-played.
+**KAYATO Covers** (`kayato-covers-card`) holds the sleeves. The keys at the top choose the list: *Last played*, *Favorites*,
+*My records* (your Discogs collection, see below) and *Library*. Long lists can be searched and sorted by artist, title or
+year, and the letters below jump to a place.
+
+![The three views in the four designs](docs/covers.jpg)
+
+| Key | What it chooses |
+|---|---|
+| View | the record stand to flip through, the carousel, or the album flow with the front sleeve in the middle |
+| Design | black and gold with your logo, record shop with letter dividers, walnut (the stand is a shelf), light acrylic |
+
+Every view works with every design. Leaf by swiping, with the wheel or with the arrow keys. A tap on the front sleeve turns it
+over, in the album flow to its titles; a **double tap** goes to the next view. List, order, view and design are remembered in
+each browser. The key at the top right shows the front sleeve on the **whole screen**: swipe through its front, back and
+further pictures, two fingers or a double tap bring it nearer. Escape or the same key brings the dashboard back.
+
+```yaml
+type: custom:kayato-covers-card
+# how it begins, until somebody chooses otherwise
+list: played      # played, favorites, collection, library
+view: stand       # stand, carousel, flow
+design: gold      # gold, shop, walnut, acrylic
+library: true     # false: without the library
+```
+
+### My records from Discogs
+
+KAYATO can show the vinyl of your collection at Discogs. Under *Settings → Devices & services → KAYATO → Configure* enter your
+key (see *Pressings and colours*) and switch on *Show the collection*. The user name is needed only for somebody else's public
+collection. KAYATO only reads; new records are added at Discogs.
+
+A record is put on in exactly the pressing that you own, with its labels, sides and colour. Its music comes from Music
+Assistant, matched by artist and title. If that is not certain KAYATO asks once and remembers your answer; *Album* changes it
+later. What your music services do not have stays in the list with a note, but cannot be put on.
+
+The collection is read again every five hours, or at once with the key beside the notice. It is kept in memory only: Discogs
+does not allow showing data older than six hours. Prices, condition and the wantlist are not read.
 
 ### Favorites
 

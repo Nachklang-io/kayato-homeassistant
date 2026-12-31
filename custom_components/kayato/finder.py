@@ -31,6 +31,10 @@ class Gone(Exception):
     """A catalogue does not answer. That is no answer."""
 
 
+class Barred(Gone):
+    """A catalogue does not let us in."""
+
+
 @dataclass
 class Ask:
     """An album to look up, with everything that its source knows of it."""
@@ -91,7 +95,7 @@ class Finder:
                     if r.status in (400, 404):
                         return None
                     if r.status in (401, 403):
-                        raise Gone(f"{r.status} from {url.split('/')[2]}")
+                        raise Barred(f"{r.status} from {url.split('/')[2]}")
             except ValueError:
                 return None
             except (aiohttp.ClientError, TimeoutError):
@@ -110,6 +114,31 @@ class Finder:
 
     async def _discogs(self, path: str) -> Any:
         return await self._get(f"{DISCOGS}/{path}", DISCOGS, Authorization=f"Discogs token={self._key()}")
+
+    async def titles(self, id_: str) -> list[ar.Place]:
+        """The titles of a release at Discogs."""
+        return ar.read_titles(await self._discogs(f"releases/{id_}")) if ar.is_number(id_) else []
+
+    async def owned(self, user: str, part: Callable[[list[ar.Owned]], None] | None = None) -> list[ar.Owned]:
+        """The vinyl in somebody's collection, the newest first. Without a name it is the key's own user. `part` gets what is there after each page."""
+        if not user:
+            who = await self._discogs("oauth/identity")
+            user = str(who.get("username", "")) if isinstance(who, dict) else ""
+        if not user:
+            raise LookupError("no such user")
+        out: dict[str, ar.Owned] = {}
+        page = last = 1
+        while page <= last:
+            data = await self._discogs(f"users/{quote(user, safe='')}/collection/folders/0/releases?per_page=100&page={page}&sort=added&sort_order=desc")
+            if data is None:
+                raise LookupError("no such user")
+            last = min(200, ar.read_pages(data))
+            for x in ar.read_owned(data):  # who has a record twice sees it once
+                out.setdefault(x.id, x)
+            page += 1
+            if part and page <= last:
+                part(list(out.values()))
+        return list(out.values())
 
     # -- MusicBrainz -------------------------------------------------------------------------------------------------
 

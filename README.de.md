@@ -44,13 +44,46 @@ Alle, die das Dashboard öffnen, sehen auf jeder Karte dieselbe Platte, dieselbe
 **KAYATO Control** (`kayato-control-card`) hat dieselben Bedienelemente als große Tasten, für Wandtablet und Handy. Der Balken
 ist die Plattenseite: Tippe oder ziehe die Nadel an eine andere Stelle. `logo`, `keys` und `volume` lassen sich ausschalten.
 
-**KAYATO Covers** (`kayato-covers-card`) ist ein Plattenständer mit den zuletzt gespielten Platten und deiner Bibliothek. Du
-blätterst durch Wischen, mit dem Mausrad oder den Pfeiltasten. Ein Tipp auf die vorderste Hülle dreht sie um, ein **Doppeltipp**
-macht aus dem Ständer ein Karussell und zurück. Die Taste oben rechts zeigt die vorderste
-Hülle im **Vollbild**: Wischen schaltet durch Vorderseite, Rückseite und weitere Bilder, zwei Finger oder ein
-Doppeltipp holen sie näher heran.
-Escape oder dieselbe Taste bringt das Dashboard zurück. Das Herz darunter zeigt nur die Favoriten.
-`view: stand` oder `carousel` und `favorites: true` legen den Anfang fest, `library: false` zeigt nur gespielte Platten.
+**KAYATO Covers** (`kayato-covers-card`) zeigt die Hüllen. Die Tasten oben wählen die Liste: *Zuletzt gespielt*, *Favoriten*,
+*Meine Platten* (deine Sammlung bei Discogs, siehe unten) und *Bibliothek*. Lange Listen lassen sich durchsuchen und nach
+Künstler, Titel oder Jahr sortieren; die Buchstaben darunter springen an eine Stelle.
+
+![Die drei Ansichten in den vier Designs](docs/covers.jpg)
+
+| Taste | Was sie wählt |
+|---|---|
+| Ansicht | der Plattenständer zum Durchblättern, das Karussell oder der Album-Fluss mit der vordersten Hülle in der Mitte |
+| Design | Schwarz & Gold mit deinem Logo, Plattenladen mit Trennkarten, Nussbaum (der Ständer ist ein Regal), Acryl hell |
+
+Jede Ansicht passt zu jedem Design. Du blätterst durch Wischen, mit dem Mausrad oder den Pfeiltasten. Ein Tipp auf die
+vorderste Hülle dreht sie um, im Album-Fluss zu ihrer Titelliste; ein **Doppeltipp** wechselt zur nächsten Ansicht. Liste,
+Reihenfolge, Ansicht und Design merkt sich jeder Browser. Die Taste oben rechts zeigt die vorderste Hülle im **Vollbild**:
+Wischen schaltet durch Vorderseite, Rückseite und weitere Bilder, zwei Finger oder ein Doppeltipp holen sie näher heran.
+Escape oder dieselbe Taste bringt das Dashboard zurück.
+
+```yaml
+type: custom:kayato-covers-card
+# so beginnt die Karte, bis jemand etwas anderes wählt
+list: played      # played, favorites, collection, library
+view: stand       # stand, carousel, flow
+design: gold      # gold, shop, walnut, acrylic
+library: true     # false: ohne die Bibliothek
+```
+
+### Meine Platten aus Discogs
+
+KAYATO kann das Vinyl aus deiner Sammlung bei Discogs zeigen. Trage unter *Einstellungen → Geräte & Dienste → KAYATO →
+Konfigurieren* deinen Schlüssel ein (siehe *Pressungen und Farben*) und schalte *Sammlung zeigen* ein. Den Benutzernamen
+braucht es nur für die öffentliche Sammlung von jemand anderem. KAYATO liest nur; neue Platten trägst du bei Discogs ein.
+
+Aufgelegt wird genau die Pressung, die du besitzt, mit ihren Mittelbildern, Seiten und ihrer Farbe. Die Musik dazu kommt von
+Music Assistant, zugeordnet nach Künstler und Titel. Ist das nicht eindeutig, fragt KAYATO einmal und merkt sich die Antwort;
+*Album* ändert sie später. Was deine Musikdienste nicht haben, bleibt mit einem Hinweis in der Liste, lässt sich aber nicht
+auflegen.
+
+Die Sammlung wird alle fünf Stunden neu gelesen, oder sofort mit der Taste neben dem Hinweis. Sie liegt nur im
+Arbeitsspeicher: Discogs erlaubt nicht, ältere Daten als sechs Stunden zu zeigen. Preise, Zustand und Wunschliste werden
+nicht gelesen.
 
 ### Favoriten
 

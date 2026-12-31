@@ -123,6 +123,11 @@ class Shelf:
         self.seek(uri)
         return r
 
+    async def pressed(self, uri: str) -> Record:
+        """How an album is, or would be, pressed."""
+        a = await self._album(uri)
+        return self._pressed(a) if uri in self.sleeves else press(a.uri, a.ask.name, a.ask.artist, a.image, a.ask.songs)
+
     async def again(self, uri: str) -> Record | None:
         """The record as it is known now."""
         if uri not in self.sleeves:
@@ -214,6 +219,11 @@ class Shelf:
         self.seek(uri)
         self._news(uri)
 
+    async def settle(self, uri: str, secs: float) -> None:
+        """Waits a while for what is being looked up."""
+        if job := self._jobs.get(uri):
+            await asyncio.wait([job], timeout=secs)
+
     async def stain(self, uri: str, dye: str) -> None:
         """Sets the colour of the vinyl for good; empty: as the pressing."""
         (await self._sleeve(uri)).dye = dye
@@ -263,7 +273,10 @@ class Shelf:
     def show(self, s: Sleeve) -> dict[str, Any]:
         """A sleeve in the stand."""
         art = self._art(s)
-        return {"uri": s.uri, "name": s.name, "artist": s.artist, "year": s.year, "size": s.size, "pages": self.pages(s), "pick": s.pick, "discogs": art.discogs, "busy": s.uri in self.busy, "played": s.played}
+        return {
+            "uri": s.uri, "name": s.name, "artist": s.artist, "year": s.year, "size": s.size, "pages": self.pages(s), "small": self._pictures.path(art.pages[0] if art.pages else s.image, "small"),
+            "pick": s.pick, "discogs": art.discogs, "busy": s.uri in self.busy, "played": s.played,
+        }
 
     def worn(self, uri: str, disc: int, size: int) -> dict[str, Any]:
         """What a card shows of the record on the platter: its labels and its vinyl."""

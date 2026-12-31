@@ -10,6 +10,9 @@ export const click = <T extends HTMLElement>(e: T, does: () => void): T => { e.a
 export const clock = (secs: number): string => `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, '0')}`;
 export const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const PATHS = {
+  design: 'M12 3a9 9 0 0 0 0 18c1.4 0 2.2-.9 2.2-2 0-.6-.2-1-.6-1.500-.3-.4-.5-.8-.5-1.200 0-1 .8-1.700 1.800-1.700H17a4 4 0 0 0 4-4C21 6.200 17 3 12 3zM6.800 12.500a1.500 1.500 0 1 1 0-3 1.500 1.500 0 0 1 0 3zM9.800 8.300a1.500 1.500 0 1 1 0-3 1.500 1.500 0 0 1 0 3zM14.500 8.300a1.500 1.500 0 1 1 0-3 1.500 1.500 0 0 1 0 3zM17.500 12a1.500 1.500 0 1 1 0-3 1.500 1.500 0 0 1 0 3z',
+  again: 'M12 5a7 7 0 0 1 5.600 2.800V5h2v6.500h-6.500v-2h3.200A5 5 0 1 0 16.900 13h2.100A7 7 0 1 1 12 5z',
+  v_stand: 'M6 4h12v1.600H6zM5 7h14v1.600H5zM4 10h16v10H4zM6 12v6h12v-6z', v_carousel: 'M8.500 5h7v13h-7zM2.500 7.500L7 6.500v10.500l-4.500-1zM21.500 7.500L17 6.500v10.500l4.500-1z', v_flow: 'M8 5h8v13H8zM5.200 6.500h1.600v10.500H5.200zM2.600 7.500h1.500v8.500H2.600zM17.200 6.500h1.600v10.500h-1.600zM19.900 7.500h1.500v8.500h-1.500z',
   tone: 'M5 4h2v4.5H5zM5 13.5h2V20H5zM3.5 9.5h5v3h-5zM11 4h2v9.5h-2zM11 18.5h2V20h-2zM9.5 14.5h5v3h-5zM17 4h2v2.5h-2zM17 11.5h2V20h-2zM15.5 7.5h5v3h-5z',
   play: 'M7 4.5v15l12-7.5z', stop: 'M6 6h12v12H6z', next: 'M5 5v14l10-7zM16.5 5h2.5v14h-2.5z', back: 'M19 5v14L9 12zM5 5h2.5v14H5z',
   lift: 'M12 4l6 7h-4v5h-4v-5H6zM5 18h14v2H5z', turn: 'M12 5a7 7 0 0 1 6.7 5H21l-3.6 4.4L13.8 10h2.7A5 5 0 0 0 8 8.9L6.6 7.4A7 7 0 0 1 12 5zM6.6 9.6L10.2 14H7.5a5 5 0 0 0 8.5 1.1l1.4 1.5A7 7 0 0 1 5.3 14H3z',

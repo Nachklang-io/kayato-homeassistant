@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0
+
+- My records: the covers card shows the vinyl of your Discogs collection, once a key is entered and the collection is switched on in the options. A record is put on in exactly the pressing that you own.
+- A record stand with a real crate, sleeves with spines and shadows, and records that fall when you flip through them.
+- A third view beside stand and carousel: the album flow, with the titles on the back of the front sleeve.
+- Four designs for all views: black and gold, record shop, walnut and light acrylic.
+- Long lists can be searched and sorted, and letters jump to a place. List, order, view and design are remembered.
+
 ## 0.6.0
 
 - Sound: bass, treble, balance and pitch, as a dialog on the turntable and the control card and as entities.

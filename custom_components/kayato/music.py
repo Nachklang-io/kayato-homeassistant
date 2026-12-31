@@ -181,7 +181,7 @@ class Music:
         artists = getattr(a, "artists", None) or []
         return {
             "uri": a.uri, "name": a.name, "artist": ", ".join(x.name for x in artists), "year": getattr(a, "year", None),
-            "image": self.pictures.path(self.mass.get_media_item_image_url(a)),
+            "image": self.pictures.path(at := self.mass.get_media_item_image_url(a)), "small": self.pictures.path(at, "small"),
         }
 
     @staticmethod

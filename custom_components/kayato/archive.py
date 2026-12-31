@@ -563,6 +563,51 @@ def read_hits(data: Any, name: str, artist: str, single: bool, both: bool = Fals
     return [v for _, v in sorted(out, key=lambda x: -x[0])]
 
 
+@dataclass
+class Owned:
+    """A record in somebody's collection at Discogs."""
+
+    id: str
+    name: str
+    artist: str
+    year: int | None = None
+    pic: str = ""
+    # colour or edition as Discogs names it, and the size of the sleeve: 30 or 17 centimetres
+    note: str = ""
+    size: int = 30
+
+
+def _artists(rows: Iterator[dict[str, Any]]) -> str:
+    out = ""
+    for a in rows:
+        # "Genesis (2)" is the second of that name; anv is the name as it stands on this sleeve
+        who = _str(a, "anv") or re.sub(r" \(\d+\)$", "", _str(a, "name"))
+        out += who
+        join = _str(a, "join").strip()
+        out += ", " if join == "," else f" {join} " if join else ", "
+    return re.sub(r"[\s,&/]+$", "", out)
+
+
+def read_owned(data: Any) -> list[Owned]:
+    """A page of a collection: only what is on vinyl."""
+    out = []
+    for r in _rows(data, "releases"):
+        x = _sub(r, "basic_information")
+        disc = [f for f in _rows(x, "formats") if _str(f, "name") == "Vinyl"]
+        if not disc or not (id_ := _int(x, "id") or _int(r, "id")):
+            continue
+        words = [w for f in disc for w in _strs(f, "descriptions")]
+        text = next((t for f in _rows(x, "formats") if (t := _dye_in(f))), "")
+        pic = next((p for k in ("cover_image", "thumb") if is_discogs(p := _str(x, k))), "")
+        out.append(Owned(str(id_), _str(x, "title"), _artists(_rows(x, "artists")), _int(x, "year") or None, pic, text, 17 if form_in(words).startswith("7/") else 30))
+    return out
+
+
+def read_titles(data: Any) -> list[Place]:
+    """The titles of a release with their places, as Discogs names them."""
+    return [Place(_str(t, "position"), _str(t, "title"), read_time(_str(t, "duration"))) for t in _rows(data, "tracklist") if _str(t, "type_") != "heading"]
+
+
 def read_time(t: str) -> float:
     """'4:05' or '1:02:03' in seconds."""
     n = 0.0

@@ -1,0 +1,179 @@
+"""The user's records at Discogs, with answers in the shape of Discogs' own."""
+
+import asyncio
+import time
+
+from custom_components.kayato import archive as ar
+from custom_components.kayato import collection as co
+from custom_components.kayato.finder import Barred, Finder, Gone
+
+from . import fake
+from .test_shelf import Session
+
+
+def owned(id_="1", name="Kind of Blue", artist="Miles Davis", year=1959):
+    return ar.Owned(id_, name, artist, year)
+
+
+def album(uri, name, artist, year=None):
+    return {"uri": uri, "name": name, "artist": artist, "year": year, "image": None}
+
+
+class Source:
+    """A finder with a list or a failure."""
+
+    def __init__(self, found=(), fails=None):
+        self.found, self.fails, self.times = list(found), fails, 0
+
+    async def owned(self, _user, part=None):
+        self.times += 1
+        if part:
+            part(self.found[:1])
+        if self.fails:
+            raise self.fails
+        return self.found
+
+
+def make(found=(), albums=(), fails=None):
+    asked = []
+
+    async def search(words):
+        asked.append(words)
+        return list(albums(words) if callable(albums) else albums)
+
+    c = co.Collection(Source(found, fails), search, lambda: None)
+    c.asked = asked
+    c.setup(True, "")
+    return c
+
+
+async def read(c, now=False):
+    c.tend(now)
+    if c._job:
+        await asyncio.gather(c._job, return_exceptions=True)
+
+
+def test_only_vinyl_is_read_with_colour_and_size():
+    rows = [fake.owned(i) for i in range(30)]
+    found = ar.read_owned({"releases": rows})
+    assert len(found) == 29 and "10022" not in {o.id for o in found}
+    one = {o.id: o for o in found}
+    assert one["10002"].note == "Red Translucent" and one["10004"].size == 17 and one["10003"].size == 30
+    # the number that tells people of one name apart is no part of the name
+    assert not one["10001"].artist.endswith(")")
+    assert ar.read_owned(None) == ar.read_owned({"releases": [{}, None, {"id": 1}]}) == []
+
+
+def test_all_pages_are_read_once_and_shown_as_they_come(monkeypatch):
+    async def run():
+        async def quick(_):
+            pass
+        monkeypatch.setattr("custom_components.kayato.finder.asyncio.sleep", quick)
+        f = Finder(Session(), None, lambda: "key")
+        parts = []
+        found = await f.owned("", lambda p: parts.append(len(p)))
+        assert len(found) == len({o.id for o in found}) > 900 and len(parts) == 9 and parts == sorted(parts) and parts[0] < 101
+    asyncio.run(run())
+
+
+def test_how_well_an_album_fits():
+    o = owned()
+    assert co.rate(o, album("a", "Kind of Blue (Legacy Edition)", "Miles Davis")) == 3
+    assert co.rate(o, album("a", "Kind Of Blue", "Someone Else")) == 1
+    assert co.rate(o, album("a", "Kind of Blue Sessions", "Miles Davis")) == 2
+    assert co.rate(o, album("a", "Bitches Brew", "Miles Davis")) == 0
+    assert co.rate(owned(name="", artist=""), album("a", "", "")) == 0
+
+
+def test_a_sure_match_is_kept_and_the_nearest_year_wins():
+    async def run():
+        c = make([owned()], [album("far", "Kind of Blue", "Miles Davis", 2015), album("near", "Kind of Blue", "Miles Davis", 1960)])
+        await read(c)
+        assert await c.look("1") == ("near", []) and c.match("1") == "near"
+        again = make([owned()])
+        again.restore(c.saved())
+        await read(again)
+        assert await again.look("1") == ("near", []) and not again.asked
+    asyncio.run(run())
+
+
+def test_the_title_alone_is_tried_too():
+    async def run():
+        c = make([owned()], lambda words: [album("a", "Kind of Blue", "Miles Davis")] if words == "Kind of Blue" else [])
+        await read(c)
+        assert await c.look("1") == ("a", []) and c.asked == ["Miles Davis Kind of Blue", "Kind of Blue"]
+    asyncio.run(run())
+
+
+def test_what_is_unsure_is_asked_once():
+    async def run():
+        c = make([owned()], [album("x", "Kind of Blue", "Someone Else"), album("y", "Kind of Blue Sessions", "Miles Davis")])
+        await read(c)
+        uri, ask = await c.look("1")
+        assert uri == "" and [a["uri"] for a in ask] == ["y", "x"] and c.match("1") is None
+        c.set("1", "x")
+        assert await c.look("1") == ("x", []) and not c.unsure
+    asyncio.run(run())
+
+
+def test_what_is_missing_is_looked_for_again_after_a_week():
+    async def run():
+        c = make([owned()])
+        await read(c)
+        assert await c.look("1") == ("", []) and c.match("1") == ""
+        c.matches["1"]["at"] = time.time() - co.NONE - 1
+        assert c.match("1") is None
+        # but not when a hand has said so
+        c.set("1", "")
+        c.matches["1"]["at"] = 0
+        assert c.match("1") == ""
+    asyncio.run(run())
+
+
+def test_nothing_old_is_shown_and_nothing_of_it_is_kept():
+    async def run():
+        c = make([owned(), owned("2")])
+        await read(c)
+        assert len(c.listed()) == 2 and c.state()["at"]
+        c._finder.fails = Gone("away")
+        c._came -= co.FRESH + 1
+        c._tried -= co.AGAIN + 1
+        await read(c)
+        # it may still be shown for a while when Discogs is away, but no longer than allowed
+        assert c.trouble == "collection_away" and len(c.records) == 2
+        c._came -= co.OLD - co.FRESH
+        assert c.listed() == [] and c.state()["at"] is None
+        assert "Kind of Blue" not in str(c.saved())
+    asyncio.run(run())
+
+
+def test_a_reading_that_breaks_off_is_done_again_soon():
+    async def run():
+        c = make([owned(), owned("2")], fails=Gone("away"))
+        await read(c)
+        assert len(c.records) == 1 and c.trouble
+        c._finder.fails = None
+        await read(c)
+        assert c._finder.times == 1
+        c._tried -= co.AGAIN + 1
+        await read(c)
+        assert len(c.records) == 2 and not c.trouble
+    asyncio.run(run())
+
+
+def test_what_went_wrong_is_said():
+    async def run():
+        for fails, says in ((LookupError("no"), "collection_name"), (Barred("401"), "collection_key"), (ValueError("odd"), "collection_away")):
+            c = make([owned()], fails=fails)
+            await read(c)
+            assert c.trouble == says and c.state()["busy"] is False
+    asyncio.run(run())
+
+
+def test_switched_off_nothing_is_asked():
+    async def run():
+        c = make([owned()])
+        c.setup(False, "")
+        await read(c, now=True)
+        assert c._finder.times == 0 and c.listed() == [] and c.state()["on"] is False
+    asyncio.run(run())

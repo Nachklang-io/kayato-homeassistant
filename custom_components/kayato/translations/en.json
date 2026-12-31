@@ -24,12 +24,16 @@
         "data": {
           "volume_limit": "Volume limit",
           "archives": "Real pressings",
-          "discogs_key": "Key for Discogs (optional)"
+          "discogs_key": "Key for Discogs (optional)",
+          "collection": "Show the collection",
+          "discogs_user": "User name at Discogs (optional)"
         },
         "data_description": {
           "volume_limit": "The volume goes no further than this.",
           "archives": "Asks MusicBrainz, the Cover Art Archive and Discogs for sleeves, labels, sides and colours. They are told artist, title and barcode of the album.",
-          "discogs_key": "Your own free key from discogs.com, Settings, Developers. With it many more pressings and their colours are found."
+          "discogs_key": "Your own free key from discogs.com, Settings, Developers. With it many more pressings and their colours are found.",
+          "collection": "Shows your vinyl at Discogs as the list My records. This needs the key. KAYATO only reads and changes nothing at Discogs.",
+          "discogs_user": "Empty: the user whom the key belongs to."
         }
       }
     }
@@ -162,6 +166,9 @@
     },
     "too_many": {
       "message": "There is no room for more favorites."
+    },
+    "no_music": {
+      "message": "Your music services do not have this album."
     }
   },
   "services": {

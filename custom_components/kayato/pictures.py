@@ -33,13 +33,13 @@ class Pictures:
         self._busy: dict[tuple[str, str], asyncio.Task[tuple[str, bytes] | None]] = {}
 
     def path(self, url: str | None, form: str = "") -> str | None:
-        """The address for a card. `form`: "" as it is, "label:0.342" the label in it, "disc" a picture disc."""
+        """The address for a card. `form`: "" as it is, "label:0.342" the label in it, "disc" a picture disc, "small" for the row."""
         if not url or not url.startswith(("http://", "https://")):
             return None
         key = hashlib.sha256(f"{self._salt}{form}|{url}".encode()).hexdigest()[:32]
         self._known[key] = (url, form)
         self._known.move_to_end(key)
-        while len(self._known) > 5000:
+        while len(self._known) > 20000:
             self._known.popitem(last=False)
         return f"/api/{DOMAIN}/cover/{key}"
 
@@ -74,7 +74,8 @@ class Pictures:
                 return None
             name, _, part = form.partition(":")
             try:
-                done = "image/jpeg", await asyncio.to_thread(look.label, raw[1], float(part)) if name == "label" else await asyncio.to_thread(look.disc, raw[1])
+                work = {"label": lambda: look.label(raw[1], float(part)), "disc": lambda: look.disc(raw[1]), "small": lambda: look.small(raw[1])}[name]
+                done = "image/jpeg", await asyncio.to_thread(work)
             except (OSError, ValueError, look.Image.DecompressionBombError):
                 return None
         else:

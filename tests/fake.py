@@ -48,6 +48,52 @@ def _release(id_, form, count, titles, date, about=""):
     }
 
 
+# the collection of a user; those that there is music for come first
+FIRST, SECOND = ("Night", "Glass", "Paper", "Silver", "Seventeen", "Low", "Orbit", "Kiosk", "Winter", "Amber"), ("Bus", "Coast", "Tide", "Letters", "Rooms", "Parade", "Garden", "Signal", "Harbour", "Dust")
+BANDS = ("The Lanterns", "Ilva", "Omar Finch", "Vela Nine", "Die Pendler", "Zoe Marr", "Hotel Aurora", "Björk Holm", "Quiet Engine", "Émile Roux", "3 Rivers", "Yuma")
+INKS = ("#1d4e6b", "#9b2d25", "#b9d3d0", "#28351f", "#e8e2d6", "#bb8533", "#2c2f55", "#46604a", "#d8c9a4", "#4d3350")
+
+
+def owned(i, own=()):
+    """A record of the collection as Discogs' list has it."""
+    title, band = own[i] if i < len(own) else (f"{FIRST[i * 7 % 10]} {SECOND[(i // 10 * 3 + i) % 10]}", BANDS[(i * 5 + i // 12) % 12])
+    small, cd = i % 9 == 4, i % 23 == 22
+    text = ("", "", "Red Translucent", "", "180g", "White")[i % 6]
+    id_ = 502 if i == 0 and own else 10000 + i
+    return {
+        "id": id_, "instance_id": 900000 + i, "folder_id": 1, "rating": 0, "date_added": f"2026-{12 - i % 12:02}-01T10:00:00-08:00",
+        "basic_information": {
+            "id": id_, "title": title, "year": 1965 + i * 7 % 60, "thumb": f"{IMG}/{id_}-front.jpg", "cover_image": f"{IMG}/{id_}-front.jpg",
+            "artists": [{"name": f"{band} (2)" if i % 5 == 1 else band, "anv": "", "join": "", "id": i}],
+            "formats": [{"name": "CD" if cd else "Vinyl", "qty": "1", "text": text, "descriptions": ['7"', "Single", "45 RPM"] if small else ["LP", "Album"]}], "labels": [{"name": "Sine Records", "catno": f"SR {i}"}],
+        },
+    }
+
+
+def sleeve(i, n=500):
+    """An invented cover."""
+    luck = i * 2654435761 % 4294967296 >> 8
+    a, b = INKS[luck % 10], INKS[(luck + 1 + luck // 10 % 9) % 10]
+    img = Image.new("RGB", (n, n), a)
+    d = ImageDraw.Draw(img)
+    match luck // 97 % 4:
+        case 0:
+            for k in range(9, 0, -2):
+                d.ellipse((n / 2 - k * 24, n * 0.45 - k * 24, n / 2 + k * 24, n * 0.45 + k * 24), outline=b, width=9)
+        case 1:
+            d.ellipse((n * 0.35, n * 0.12, n * 0.9, n * 0.67), fill=b)
+        case 2:
+            for k in range(8):
+                d.rectangle((n * (0.1 + k * 0.1), n * (0.15 + (k * k * 7 % 10) * 0.04), n * (0.17 + k * 0.1), n * 0.72), fill=b)
+        case _:
+            for k in range(5):
+                d.polygon([(n * (k * 0.22 - 0.1), n * 0.75), (n * (k * 0.22 + 0.08), n * (0.2 + (k * 3 % 5) * 0.08)), (n * (k * 0.22 + 0.26), n * 0.75)], fill=b)
+    d.text((n * 0.08, n * 0.82), owned(i)["basic_information"]["title"], fill="#fff" if sum(img.getpixel((2, 2))) < 380 else "#222", font_size=n // 12)
+    out = io.BytesIO()
+    img.save(out, "JPEG")
+    return out.getvalue()
+
+
 # the real record has the titles in another order than the album
 ORDER = [3, 1, 2, 4, 8, 7, 6, 5]
 
@@ -85,6 +131,13 @@ def answer(url, titles=lambda i: f"Track {i}"):
                     "cover_image": f"{IMG}/{id_}-front.jpg",
                     "formats": [{"name": "Vinyl", "qty": "1", "text": text, "descriptions": ["LP", "Album", *words]}]}
         hits = {501: hit(501, "1979", 900, ""), 502: hit(502, 2019, 200, "Red Translucent With White Splatter"), 503: hit(503, "2021", 90, "", "Picture Disc")}
+        if path == "/oauth/identity":
+            return {"id": 1, "username": "tester"}
+        if path == "/users/tester/collection/folders/0/releases":
+            page, own = int(q["page"]), [(NAME, ARTIST), (NAME, "Other Band")]
+            return {"pagination": {"pages": 10, "page": page, "items": 1000}, "releases": [owned(i, own) for i in range(page * 100 - 100, page * 100)]}
+        if path.startswith("/users/"):
+            return None
         if path == "/database/search":
             return {"pagination": {"pages": 1}, "results": list(hits.values())}
         if (id_ := int(path.rsplit("/", 1)[1])) in hits:
@@ -92,6 +145,8 @@ def answer(url, titles=lambda i: f"Track {i}"):
             return {"id": id_, "formats": hits[id_]["formats"], "images": [{"type": "secondary" if i else "primary", "uri": f"{IMG}/{id_}-{k}.jpg?{i}"} for i, k in enumerate(kinds)],
                     "tracklist": [{"position": f"{'AB'[i // 4]}{i % 4 + 1}", "type_": "track", "title": titles(i + 1), "duration": "1:00"} for i in range(8)]}
     if u.netloc == "i.discogs.com":
+        if (m := path.strip("/").split("-")[0]).isdecimal() and int(m) >= 10000:
+            return sleeve(int(m) - 10000)
         return picture(path.rsplit("-", 1)[1].removesuffix(".jpg"), "AB"[int(u.query or 0) % 2])
     return None
 

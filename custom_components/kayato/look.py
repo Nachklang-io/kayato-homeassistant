@@ -16,7 +16,7 @@ Colour = tuple[int, int, int]
 PART = {30: 0.342, 17: 0.516}
 # pixels of the largest picture that is opened, and of the pictures that come out
 MOST = 40_000_000
-LABEL_PX, DISC_PX = 640, 1024
+LABEL_PX, DISC_PX, SMALL_PX = 640, 1024, 400
 _TURNS = [(math.cos(i * math.tau / 32), math.sin(i * math.tau / 32)) for i in range(32)]
 
 
@@ -185,3 +185,16 @@ def label(data: bytes, part: float) -> bytes:
 def disc(data: bytes) -> bytes:
     """A picture disc as a square that it fills."""
     return _jpeg(_trimmed(_open(data)), DISC_PX)
+
+
+def small(data: bytes) -> bytes:
+    """A cover for the row of sleeves, where it is not seen large."""
+    img = Image.open(io.BytesIO(data))
+    if img.width * img.height > MOST:
+        raise ValueError("too large")
+    img.draft("RGB", (SMALL_PX, SMALL_PX))  # a JPEG need not be read in its full size
+    img = img.convert("RGB")
+    img.thumbnail((SMALL_PX, SMALL_PX))
+    out = io.BytesIO()
+    img.save(out, "JPEG", quality=84)
+    return out.getvalue()

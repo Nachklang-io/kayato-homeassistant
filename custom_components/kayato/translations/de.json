@@ -24,12 +24,16 @@
         "data": {
           "volume_limit": "Höchste Lautstärke",
           "archives": "Echte Pressungen",
-          "discogs_key": "Schlüssel für Discogs (freiwillig)"
+          "discogs_key": "Schlüssel für Discogs (freiwillig)",
+          "collection": "Sammlung zeigen",
+          "discogs_user": "Benutzername bei Discogs (freiwillig)"
         },
         "data_description": {
           "volume_limit": "Lauter wird es nie.",
           "archives": "Fragt MusicBrainz, das Cover Art Archive und Discogs nach Hüllen, Mittelbildern, Seiten und Farben. Sie erfahren Interpret, Titel und Strichcode des Albums.",
-          "discogs_key": "Dein eigener, kostenloser Schlüssel von discogs.com, Einstellungen, Entwickler. Damit werden viel mehr Pressungen und ihre Farben gefunden."
+          "discogs_key": "Dein eigener, kostenloser Schlüssel von discogs.com, Einstellungen, Entwickler. Damit werden viel mehr Pressungen und ihre Farben gefunden.",
+          "collection": "Zeigt deine Vinylplatten aus Discogs als Liste „Meine Platten“. Dafür braucht es den Schlüssel. KAYATO liest nur und ändert bei Discogs nichts.",
+          "discogs_user": "Leer: der Benutzer, dem der Schlüssel gehört."
         }
       }
     }
@@ -162,6 +166,9 @@
     },
     "too_many": {
       "message": "Für weitere Favoriten ist kein Platz."
+    },
+    "no_music": {
+      "message": "In deinen Musikdiensten gibt es dieses Album nicht."
     }
   },
   "services": {

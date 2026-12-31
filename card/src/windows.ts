@@ -1,7 +1,7 @@
 /// The dialogs that all cards share: records, titles, speakers, pressings, colours, sleeves and settings.
 import { LETTERS, click, clock, dial, el, heart, type Kids } from './dom';
 import { COLOURS, LOOKS, SWATCH, sample } from './ink';
-import { kind_of, type Album, type Favorites, type Kind, type Link, type Mix, type State, type Tone, type Versions } from './link';
+import { kind_of, type Album, type Favorites, type Kind, type Link, type Mix, type Sleeve, type State, type Tone, type Versions } from './link';
 import { prepare } from './logo';
 import { Look, type Seen } from './look';
 import type { Word } from './words';
@@ -199,6 +199,34 @@ export class Windows {
       el('p', { class: 'dim' }, this.t('tone_help')), el('div', { class: 'acts' }, click(el('button', {}, this.t('reset')), () => { for (const [name, d] of dials) { d.follow(0, true); set(name, 0); } set('needle', false); })));
     draw(s);
     this.again = draw;
+  }
+  /// Which album in Music Assistant a record of the collection is. `found`: what a search for it has given, if there was one.
+  match(s: Sleeve, found: Album[] | null): void {
+    const field = el('input', { type: 'search', autocomplete: 'off', 'aria-label': this.t('find_album'), placeholder: this.t('find_album') }), head = el('p', { class: 'dim', role: 'status' }), grid = el('div', { class: 'grid' }), id = s.id!, both = `${s.artist} ${s.name}`;
+    let wait = 0;
+    const put = click(el('button', {}, this.t('no_match')), () => { void this.link.matched(id, '').catch(() => undefined); this.dialog.close(); });
+    const draw = (list: Album[]): void => {
+      head.textContent = list.length ? '' : this.t('nothing');
+      grid.replaceChildren(...list.map((a) => click(el('button', { class: 'album', 'aria-current': String(a.uri === s.match) }, a.image ? el('img', { src: a.image, alt: '', loading: 'lazy' }) : el('div', { class: 'blank' }), el('b', {}, a.name), el('span', { class: 'dim' }, [a.artist, a.year].filter(Boolean).join(' · '))), () => {
+        this.dialog.close();
+        this.link.matched(id, a.uri).then(() => this.link.lay(id)).then(() => this.say(`${this.t('put_on')}: ${s.name}`), (e) => this.say(e?.message ?? this.t('off_line')));
+      })));
+    };
+    const find = async (): Promise<void> => {
+      const turn = ++this.asked;
+      head.textContent = this.t('loading');
+      let got = await this.link.search(field.value.trim(), 'album').catch(() => []);
+      // files and the library often know only the title
+      if (!got.length && field.value === both) got = await this.link.search(s.name, 'album').catch(() => []);
+      if (turn === this.asked) draw(got);
+    };
+    field.addEventListener('input', () => { clearTimeout(wait); wait = window.setTimeout(() => void find(), 450); });
+    field.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { clearTimeout(wait); void find(); } });
+    this.end();
+    field.value = both;
+    const cover = s.small ?? s.pages[0];
+    this.show(this.t('which'), el('div', { class: 'record' }, !!cover && el('img', { src: cover, alt: '' }), el('div', {}, el('b', {}, s.name), el('p', {}, s.artist), el('p', { class: 'dim' }, [s.year, s.note].filter(Boolean).join(' · ')))), el('p', { class: 'dim' }, this.t('which_help')), field, head, grid, el('div', { class: 'acts' }, put));
+    if (found?.length) draw(found); else void find();
   }
   /// A sleeve on the whole screen: front, back, what else was in it.
   sleeve(s: Seen, at = 0): void { if (this.dialog.open) this.dialog.close(); void this.look.open(s, at); }

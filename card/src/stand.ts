@@ -1,215 +1,486 @@
-/// <kayato-covers-card>: the sleeves in a record stand, to be flipped through; a double click makes a carousel of them.
+/// <kayato-covers-card>: the sleeves of a list, in a crate to be flipped through, on a ring, or as a flow. A double tap goes on to
+/// the next view, a key to the next design. Where everything stands and what it is made of says scene.ts.
 import { Card, file } from './base';
 import { click, el, heart, icon } from './dom';
-import { kind_of, type Link, type Sleeve, type State } from './link';
+import { kind_of, type Link, type List, type Sleeve, type State } from './link';
+import { CARD, CRATE, DESIGNS, EYES, LOOKS, SHELF, THICK, VIEWS, WALL, clamp, divider, follow, luck, place, setting, type Design, type Eye, type Setting, type Spot, type View } from './scene';
+import { spine, stuff } from './stuff';
 import type { Windows } from './windows';
+import type { Word } from './words';
 
-interface Config { type: string; view?: 'stand' | 'carousel'; library?: boolean; favorites?: boolean }
-type Look = 'stand' | 'carousel';
-/// How many sleeves can be seen: those already flipped towards the eye, and those behind the front one.
-const SEEN: Record<Look, [number, number]> = { stand: [1, 13], carousel: [4, 4] };
-const KEY = 'kayato-covers-view', DOUBLE = 300;
-const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
+interface Config { type: string; view?: View; design?: Design; list?: List; library?: boolean; favorites?: boolean }
+type Order = 'given' | 'artist' | 'name' | 'year';
+interface Body { e: HTMLElement; card: HTMLElement; json: string; luck: number; fine: boolean }
+const LISTS: readonly List[] = ['played', 'favorites', 'collection', 'library'], ORDERS: readonly Order[] = ['given', 'artist', 'name', 'year'];
+const DOUBLE = 300, KEPT = 'kayato-covers', ABC = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+/// From so many sleeves on it is worth while to search and to sort.
+const MANY = 8;
+const calmly = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const plain = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/// As a record shop files it: without the article.
+const filed = (s: string): string => plain(s).replace(/^the\s+/, '');
+const letter = (s: string): string => { const c = filed(s).charAt(0).toUpperCase(); return c >= 'A' && c <= 'Z' ? c : '#'; };
 
-/// Where a sleeve stands that is `d` places behind the front one, in sizes of a sleeve.
-export function place(view: Look, d: number): { x: number; z: number; tilt: number; turn: number; light: number; there: number } {
-  if (view === 'carousel') { const a = (d * Math.PI) / 6; return { x: 1.95 * Math.sin(a), z: 1.95 * (Math.cos(a) - 1), tilt: 0, turn: (a * 180) / Math.PI, light: clamp(1.1 - Math.abs(d) * 0.25, 0.25, 1), there: 1 }; }
-  // the front one leans back a little; pulled forward it falls and is out of the way
-  const over = clamp(-d, 0, 1), fall = over * over * (3 - 2 * over);
-  return { x: 0, z: d >= 0 ? -d * 0.085 : -d * 0.05, tilt: 9 - fall * 74, turn: 0, light: d > 0 ? clamp(1 - d * 0.045, 0.3, 1) : 1 - fall * 0.35, there: clamp((1 - over) * 4, 0, 1) };
+/// What the browser remembers of the choices made here.
+function kept(): { view?: View; design?: Design; list?: List; order?: Order } {
+  try { return JSON.parse(localStorage.getItem(KEPT) ?? '{}') ?? {}; } catch { return {}; }
 }
+function keep(more: object): void { try { localStorage.setItem(KEPT, JSON.stringify({ ...kept(), ...more })); } catch { /* it is not remembered */ } }
+const one = <T extends string>(all: readonly T[], ...from: (T | undefined)[]): T => from.find((x) => x && all.includes(x)) ?? all[0];
 
 export class Stand extends Card<Config> {
+  /// Everything in the list, and what of it is shown in which order.
   private all: Sleeve[] = [];
-  private view: Look = 'stand';
+  private row: Sleeve[] = [];
+  private view: View = 'stand';
+  private design: Design = 'gold';
+  private list: List = 'played';
+  private order: Order = 'given';
   private at = 0;
   private to = 0;
-  private there = new Map<number, HTMLElement>();
-  private scene = el('div', { class: 'scene' });
+  private speed = 0;
+  /// The front sleeve is drawn out when its record is put on.
+  private lift = 0;
+  private lift_to = 0;
+  private there = new Map<string, Body>();
+  private cards = new Map<number, HTMLElement>();
+  private scene = el('div');
+  private plates: HTMLElement[] = [];
   private words = el('div');
   private root = el('div');
   private wide = el('button');
+  private tabs = el('div');
+  private finder = el('div');
+  private field = el('input');
+  private sorter = el('select');
+  private abc: HTMLElement = el('div');
+  private source = el('div');
+  private look_key = el('button');
   private sizer: ResizeObserver | null = null;
   private frame = 0;
   private last = 0;
   private size = 300;
+  private eye = '';
   private count = '';
-  /// Only the favorites stand in it.
-  private only = false;
+  private asked = 0;
+  private ready = false;
   private mark!: ReturnType<typeof heart>;
   private wait = 0;
   private tap = 0;
   private tapped = 0;
+  private rest = 0;
   private grip: { x: number; y: number; at: number; far: boolean; t: number; v: number; on: number } | null = null;
-  /// The picture of the front sleeve that is looked at.
+  /// The picture of the front sleeve that is looked at; -1 is the list of titles on its back.
   private page = 0;
 
   static getStubConfig(): object { return {}; }
-  static getConfigForm(): object { return { schema: [{ name: 'view', selector: { select: { mode: 'dropdown', options: ['stand', 'carousel'] } } }, { name: 'library', default: true, selector: { boolean: {} } }, { name: 'favorites', selector: { boolean: {} } }] }; }
+  static getConfigForm(): object {
+    const of = (name: string, options: readonly string[]): object => ({ name, selector: { select: { mode: 'dropdown', options } } });
+    return { schema: [of('view', VIEWS), of('design', DESIGNS), of('list', LISTS), { name: 'library', default: true, selector: { boolean: {} } }] };
+  }
   override setConfig(c: Config): void {
-    if (c.view && !['stand', 'carousel'].includes(c.view)) throw new Error('view: stand, carousel');
+    for (const [name, all] of [['view', VIEWS], ['design', DESIGNS], ['list', LISTS]] as const) if (c[name] && !(all as readonly string[]).includes(c[name]!)) throw new Error(`${name}: ${all.join(', ')}`);
     super.setConfig(c);
   }
-  getCardSize(): number { return 8; }
+  getCardSize(): number { return 9; }
   override getGridOptions(): object { return { columns: 12, min_columns: 6 }; }
 
   protected open(_: Link, windows: Windows): HTMLElement {
-    let kept: string | null = null;
-    try { kept = localStorage.getItem(KEY); } catch { /* it is not remembered */ }
-    this.view = this.config.view ?? (kept === 'carousel' ? 'carousel' : 'stand');
+    const was = kept(), c = this.config, front = (): Sleeve | undefined => this.row[Math.round(this.to)];
+    this.view = one(VIEWS, c.view, was.view);
+    this.design = one(DESIGNS, c.design, was.design);
+    this.list = one(LISTS, c.list, c.favorites ? 'favorites' : undefined, was.list);
+    this.order = one(ORDERS, was.order);
     this.count = '';
-    this.only = this.config.favorites ?? false;
-    this.mark = windows.heart((on) => { const s = this.all[Math.round(this.to)]; if (s) { s.favorite = on; this.link?.favor(s.uri, on); } });
-    const only = click(el('button', { class: 'gear only-hearts', title: this.t('only_favorites'), 'aria-label': this.t('only_favorites'), 'aria-pressed': String(this.only) }, icon('heart')), () => { this.only = !this.only; only.setAttribute('aria-pressed', String(this.only)); void this.fetch(true); });
+    this.ready = false;
+    this.all = this.row = [];
+    this.at = this.to = this.speed = this.lift = this.lift_to = this.page = 0;
     this.there.clear();
+    this.cards.clear();
+    this.mark = windows.heart((on) => { const s = front(), uri = s && (s.match || s.uri); if (s && uri) { s.favorite = on; this.link?.favor(uri, on); } });
     const scene = this.scene = el('div', { class: 'scene', tabindex: '0', role: 'listbox', 'aria-label': this.t('stand') });
-    scene.append(el('div', { class: 'wall' }, el('img', { class: 'logo', alt: '' })));
+    this.plates = [];
     scene.addEventListener('pointerdown', (e) => this.down(e));
     scene.addEventListener('pointermove', (e) => this.move(e));
     scene.addEventListener('pointerup', (e) => this.up(e));
     scene.addEventListener('pointercancel', () => { this.grip = null; this.go(Math.round(this.at)); });
     scene.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
     scene.addEventListener('keydown', (e) => {
-      const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[e.key];
+      const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10, Home: -1e6, End: 1e6 }[e.key];
       if (by) this.go(Math.round(this.to) + by); else if (e.key === 'Enter') this.put(); else if (e.key === ' ') this.leaf(); else return;
       e.preventDefault();
     });
     this.sizer = new ResizeObserver(() => this.fit());
     this.sizer.observe(scene);
     this.words = el('div', { class: 'caption' });
-    this.wide = click(el('button', { class: 'gear fill', title: this.t('look'), 'aria-label': this.t('look') }, icon('wide')), () => { const s = this.all[Math.round(this.to)]; if (s) windows.sleeve(s, this.page); });
+    this.wide = click(el('button', { class: 'gear fill', title: this.t('look'), 'aria-label': this.t('look') }, icon('wide')), () => { const s = front(); if (s) windows.sleeve(s, Math.max(0, this.page)); });
     this.wide.hidden = true;
-    this.root = el('div', { class: 'stand' }, scene, this.wide, this.words, el('div', { class: 'tools' },
-      click(el('button', { class: 'gear flip', title: this.t('view'), 'aria-label': this.t('view') }), () => this.other()), el('input', { type: 'range', min: '0', max: '0', step: '1', 'aria-label': this.t('leaf_through') }), only, click(el('button', { class: 'gear', title: this.t('choose'), 'aria-label': this.t('choose') }, icon('search')), () => windows.choose(false))));
+    this.tabs = el('div', { class: 'tabs', role: 'tablist' });
+    this.field = el('input', { type: 'search', autocomplete: 'off', placeholder: this.t('find_here'), 'aria-label': this.t('find_here') });
+    this.field.addEventListener('input', () => this.arrange());
+    this.field.addEventListener('keydown', (e) => e.stopPropagation());
+    this.sorter = el('select', { 'aria-label': this.t('sort') });
+    this.sorter.addEventListener('change', () => { this.order = one(ORDERS, this.sorter.value as Order); keep({ order: this.order }); this.arrange(); });
+    this.finder = el('div', { class: 'finder' }, this.field, this.sorter);
+    this.finder.hidden = true;
+    this.abc = this.letters();
+    this.source = el('div', { class: 'source' });
+    this.look_key = click(el('button', { class: 'gear' }, icon('design')), () => this.redesign());
+    this.root = el('div', { class: 'stand' }, this.tabs, scene, this.wide, this.words, this.finder, this.abc, el('div', { class: 'tools' },
+      click(el('button', { class: 'gear flip' }), () => this.other()), this.look_key, el('input', { type: 'range', min: '0', max: '0', step: '1', 'aria-label': this.t('leaf_through') }), click(el('button', { class: 'gear', title: this.t('choose'), 'aria-label': this.t('choose') }, icon('search')), () => windows.choose(false))), this.source);
+    this.paint();
     return this.root;
   }
   protected override shut(): void {
     this.sizer?.disconnect();
     cancelAnimationFrame(this.frame);
-    clearTimeout(this.wait);
-    clearTimeout(this.tap);
+    for (const t of [this.wait, this.tap, this.rest]) clearTimeout(t);
+    this.asked++;
     this.frame = 0;
   }
+
+  // -- the list -----------------------------------------------------------------------------------------------------
+
   protected show(s: State): void {
-    const logo = this.scene.querySelector('.logo')!, src = s.logo ?? file('badge.png');
-    if (logo.getAttribute('src') !== src) logo.setAttribute('src', src);
-    const count = `${s.shelf} ${s.favorites}`, first = !this.count;
+    const logo = this.scene.querySelector('.plate .logo'), src = s.logo ?? file('badge.png');
+    if (logo && logo.getAttribute('src') !== src) logo.setAttribute('src', src);
+    if (this.list === 'collection' && !s.collection.on) this.list = 'played';
+    this.choices(s);
+    this.credit(s);
+    const count = this.list === 'collection' ? `c${s.collection.rev}` : `${this.list} ${s.shelf} ${s.favorites}`, first = !this.count;
     if (count === this.count) return;
     this.count = count;
     clearTimeout(this.wait);
     this.wait = window.setTimeout(() => void this.fetch(), first ? 0 : 250);
   }
-  private async fetch(anew = false): Promise<void> {
-    const only = this.only, got = await this.link?.stand(this.config.library !== false, only).catch(() => null);
-    if (only !== this.only) return;
-    if (!got || !this.link) { clearTimeout(this.wait); this.wait = window.setTimeout(() => void this.fetch(), 5000); return; }
-    const front = this.all[Math.round(this.to)], newest = this.all[0]?.uri, was = JSON.stringify(front);
-    this.all = got;
-    // a record that was just put on stands in front; otherwise the same sleeve stays in sight
-    let i = !anew && !only && got[0]?.uri !== newest && newest ? 0 : got.findIndex((x) => x.uri === front?.uri);
-    i = Math.max(0, i);
-    if (JSON.stringify(got[i]) !== was) this.page = 0;
-    for (const e of this.there.values()) e.remove();
-    this.there.clear();
-    if (got[i]?.uri === front?.uri) this.at = this.to = i;
-    this.scene.classList.toggle('empty', !got.length);
-    const range = this.range();
-    range.max = String(Math.max(0, got.length - 1));
-    range.oninput = () => this.go(Number(range.value));
-    this.go(i);
-    this.tell();
-    if (got[i]) this.windows?.look.renew(got[i]);
+  /// The keys for the lists.
+  private choices(s: State): void {
+    const lists = LISTS.filter((l) => (l !== 'collection' || s.collection.on) && (l !== 'library' || this.config.library !== false)), key = `${lists.join()} ${this.list}`;
+    if (this.tabs.dataset.key === key) return;
+    this.tabs.dataset.key = key;
+    this.tabs.replaceChildren(...lists.map((l) => click(el('button', { role: 'tab', 'aria-selected': String(l === this.list) }, this.t(`list_${l}`)), () => this.pick(l))));
   }
-  private range(): HTMLInputElement { return this.words.parentElement!.querySelector('input[type=range]')!; }
+  private pick(l: List, by_hand = true): void {
+    if (l === this.list && by_hand) return;
+    this.list = l;
+    if (by_hand) keep({ list: l });
+    this.field.value = '';
+    this.count = '';
+    this.ready = false;
+    this.all = this.row = [];
+    this.clear();
+    this.at = this.to = this.speed = this.page = 0;
+    this.tell();
+    if (this.link?.state) this.show(this.link.state);
+  }
+  /// Where the collection comes from: its terms ask for this line beside it.
+  private credit(s: State): void {
+    const c = s.collection, key = this.list === 'collection' ? JSON.stringify([c.at, c.busy, c.trouble]) : '';
+    if (this.source.dataset.key === key) return;
+    this.source.dataset.key = key;
+    this.source.hidden = !key;
+    if (!this.row.length) this.tell();
+    if (!key) { this.source.replaceChildren(); return; }
+    const when = c.at ? new Date(c.at * 1000).toLocaleTimeString(this.tongue, { hour: '2-digit', minute: '2-digit' }) : '';
+    const again = click(el('button', { title: this.t('read_again'), 'aria-label': this.t('read_again') }, icon('again')), () => this.link?.do('collection'));
+    again.disabled = c.busy;
+    this.source.replaceChildren(el('a', { href: 'https://www.discogs.com', target: '_blank', rel: 'noopener' }, 'Data provided by Discogs'), el('span', {}, c.busy ? this.t('reading') : c.trouble ? this.t(c.trouble as Word) : when && `${this.t('as_of')} ${when}`), again);
+  }
+  private async fetch(): Promise<void> {
+    const list = this.list, turn = ++this.asked, got = await this.link?.stand(list).catch(() => null);
+    if (turn !== this.asked || !this.link) return;
+    if (!got) { clearTimeout(this.wait); this.wait = window.setTimeout(() => void this.fetch(), 5000); return; }
+    // who has never played anything yet sees the library
+    if (!got.length && list === 'played' && !kept().list && !this.config.list && this.config.library !== false && !this.ready) { this.ready = true; this.pick('library', false); return; }
+    const newest = this.all[0]?.uri, fresh = list === 'played' && this.ready && !!newest && got[0]?.uri !== newest;
+    this.all = got;
+    this.ready = true;
+    this.arrange(fresh ? got[0].uri : undefined);
+  }
+  /// Searches, sorts, and lays the row out anew. The same sleeve stays in sight, or the one that is named.
+  private arrange(front = this.row[Math.round(this.to)]?.uri): void {
+    const words = plain(this.field.value.trim()).split(/\s+/).filter(Boolean), by = this.order, was = this.row[Math.round(this.to)], json = JSON.stringify(was);
+    let row = words.length ? this.all.filter((s) => { const x = plain(`${s.name} ${s.artist} ${s.year ?? ''}`); return words.every((w) => x.includes(w)); }) : [...this.all];
+    if (by !== 'given') {
+      const key = new Map(row.map((s) => [s, by === 'year' ? String(s.year ?? 9999) : `${letter(s[by]) === '#' ? ' ' : ''}${filed(s[by])}`]));
+      row = row.sort((a, b) => key.get(a)!.localeCompare(key.get(b)!) || (a.year ?? 9999) - (b.year ?? 9999) || a.name.localeCompare(b.name));
+    }
+    this.row = row;
+    const i = Math.max(0, row.findIndex((x) => x.uri === front)), same = row[i]?.uri === was?.uri;
+    if (!same || JSON.stringify(row[i]) !== json) { if (this.page && was) this.dress(was, 0); this.page = 0; }
+    // sleeves that are no longer what they were are made anew
+    const now = new Map(row.map((s) => [s.uri, s]));
+    for (const [uri, b] of this.there) if (JSON.stringify(now.get(uri)) !== b.json) { b.e.remove(); this.there.delete(uri); }
+    for (const e of this.cards.values()) e.remove();
+    this.cards.clear();
+    if (same) { this.at = i + clamp(this.at - this.to, -1, 1); this.to = i; } else { this.at = this.to = i; this.speed = 0; }
+    this.finder.hidden = this.all.length < MANY;
+    const orders = ORDERS.map((o) => el('option', { value: o }, this.t(o === 'given' ? `given_${this.list}` : `by_${o}`)));
+    this.sorter.replaceChildren(...orders);
+    this.sorter.value = by;
+    this.abc.hidden = this.all.length < MANY || by === 'given' || by === 'year';
+    if (!this.abc.hidden) { const has = new Set(row.map((s) => letter(s[by as 'artist' | 'name']))); for (const b of this.abc.children) b.classList.toggle('none', !has.has(b.textContent!)); }
+    this.range().max = String(Math.max(0, row.length - 1));
+    this.range().oninput = () => this.go(Number(this.range().value));
+    this.scene.classList.toggle('empty', !row.length);
+    this.tell();
+    this.wake();
+    if (row[i] && same) this.windows?.look.renew(row[i]);
+  }
+  /// The letters as a strip on which a finger can run.
+  private letters(): HTMLElement {
+    const strip = el('div', { class: 'abc', role: 'group', 'aria-label': this.t('jump') }, ...[...ABC].map((c) => el('span', {}, c)));
+    strip.hidden = true;
+    const to = (e: PointerEvent): void => {
+      const r = strip.getBoundingClientRect(), c = clamp(Math.floor(((e.clientX - r.left) / r.width) * ABC.length), 0, ABC.length - 1), by = this.order as 'artist' | 'name';
+      // the letter itself, or the next one that there is
+      const i = this.row.findIndex((s) => ABC.indexOf(letter(s[by])) >= c);
+      for (const [k, b] of [...strip.children].entries()) b.classList.toggle('on', k === c);
+      this.go(i < 0 ? this.row.length - 1 : i);
+    };
+    strip.addEventListener('pointerdown', (e) => { strip.setPointerCapture(e.pointerId); to(e); });
+    strip.addEventListener('pointermove', (e) => { if (e.buttons) to(e); });
+    return strip;
+  }
+  private range(): HTMLInputElement { return this.root.querySelector<HTMLInputElement>('.tools input')!; }
+  private clear(): void { for (const b of this.there.values()) b.e.remove(); for (const e of this.cards.values()) e.remove(); this.there.clear(); this.cards.clear(); }
+
+  // -- view and design ----------------------------------------------------------------------------------------------
+
+  private get way(): Setting { return setting(this.view, this.design); }
+  private other(): void {
+    this.view = VIEWS[(VIEWS.indexOf(this.view) + 1) % VIEWS.length];
+    keep({ view: this.view });
+    if (this.page) { const s = this.row[Math.round(this.to)]; if (s) this.dress(s, 0); this.page = 0; this.tell(); }
+    this.say(this.t(`v_${this.view}`));
+    this.moved();
+  }
+  private redesign(): void {
+    const was = this.way;
+    this.design = DESIGNS[(DESIGNS.indexOf(this.design) + 1) % DESIGNS.length];
+    keep({ design: this.design });
+    this.say(this.t(`d_${this.design}`));
+    this.paint();
+    if (this.way !== was) this.moved(); else this.fit();
+  }
+  /// The sleeves glide to their new places.
+  private moved(): void {
+    this.scene.classList.add('changes');
+    window.setTimeout(() => this.scene.classList.remove('changes'), 520);
+    this.paint();
+    this.fit();
+  }
+  /// Gives the card the colours of its design.
+  private paint(): void {
+    const l = LOOKS[this.design], css = this.root.style, set = (v: Record<string, string>): void => { for (const [k, x] of Object.entries(v)) css.setProperty(k, x); };
+    set({
+      '--wall-in': l.wall[0], '--wall-out': l.wall[1], '--lit': `${l.lit * 100}%`, '--floor-far': l.floor[0], '--floor-near': l.floor[1], '--stuff': stuff(l), '--mark': l.mark, '--gold': l.stuff === 'metal' ? l.mark : l.main[1], '--mirror': String(l.mirror), '--shade': String(l.shade),
+      '--ink': l.ink, '--dim': l.dim, '--key': l.key, '--main-in': l.main[0], '--main-out': l.main[1], '--on-main': l.on_main, '--primary-text-color': l.ink, '--secondary-text-color': l.dim, '--divider-color': `color-mix(in srgb, ${l.dim} 45%, transparent)`, '--secondary-background-color': l.key,
+    });
+    this.root.dataset.design = this.design;
+    this.root.dataset.stuff = l.stuff;
+    const flip = this.root.querySelector('.flip')!, say = (e: Element, text: string): void => { e.setAttribute('title', text); e.setAttribute('aria-label', text); };
+    say(flip, `${this.t('view')}: ${this.t(`v_${this.view}`)}`);
+    say(this.look_key, `${this.t('design')}: ${this.t(`d_${this.design}`)}`);
+    flip.replaceChildren(icon(`v_${this.view}`));
+  }
   private fit(): void {
     const w = this.scene.clientWidth;
     if (!w) return;
-    this.scene.style.height = `${Math.min(w * 0.66, 420) * 1.5}px`;
-    this.size = Math.min(w * 0.66, 420) * (this.view === 'stand' ? 1 : 0.86);
-    this.scene.style.setProperty('--s', `${this.size}px`);
-    this.scene.classList.toggle('carousel', this.view === 'carousel');
+    const at = this.way, eye: Eye = EYES[at], h = Math.min(w * 0.99, 630), s = this.size = Math.min(h * eye.size, w * eye.wide);
+    this.scene.style.height = `${h}px`;
+    this.scene.style.setProperty('--s', `${s}px`);
+    this.scene.style.perspective = `${eye.far * s}px`;
+    this.scene.dataset.at = at;
+    this.eye = `rotateX(${-eye.down}deg) translate3d(${-eye.to[0] * s}px, ${eye.to[1] * s}px, ${-eye.to[2] * s}px)`;
+    this.build(at);
     this.wake();
   }
-  private other(): void {
-    this.view = this.view === 'stand' ? 'carousel' : 'stand';
-    try { localStorage.setItem(KEY, this.view); } catch { /* it is not remembered */ }
-    this.scene.classList.add('changes');
-    window.setTimeout(() => this.scene.classList.remove('changes'), 500);
-    this.fit();
+  /// The crate or the shelf: plates in space, those that are behind first. Each stands on the middle of its lower edge.
+  private build(at: Setting): void {
+    const l = LOOKS[this.design], plates: HTMLElement[] = [], s = this.size;
+    const plate = (kind: string, w: number, h: number, x: number, y: number, z: number, turn: string, over: number, ...kids: Node[]): void => {
+      const e = el('div', { class: `plate ${kind}` }, ...kids);
+      e.style.cssText = `width:${w * s}px;height:${h * s}px;margin:${-h * s}px 0 0 ${(-w * s) / 2}px;z-index:${over};transform:${this.eye} translate3d(${x * s}px,${-y * s}px,${z * s}px) ${turn}`;
+      plates.push(e);
+    };
+    if (at === 'crate') {
+      const { half: a, front: f, back: b, low, high } = CRATE, w = 2 * a, deep = f - b, sign = l.stuff === 'wood' ? el('span', { class: 'name' }, this.t(`list_${this.list}`)) : el('img', { class: 'logo', alt: '', src: this.link?.state?.logo ?? file('badge.png') });
+      plate('ground', w * 2.1, deep * 1.9, 0, -0.005, f + 0.42, 'rotateX(90deg)', 1);
+      plate('inside floor', w, deep, 0, 0, f, 'rotateX(90deg)', 2);
+      plate('inside end', w, high, 0, 0, b, '', 2);
+      plate('rim', w + 2 * WALL, WALL, 0, high, b, 'rotateX(90deg)', 2);
+      for (const side of [-1, 1]) {
+        plate(`inside ${side < 0 ? 'left' : 'right'}`, deep, high, side * a, 0, (f + b) / 2, `rotateY(${-side * 90}deg)`, 3);
+        plate('rim along', WALL, deep, side * (a + WALL / 2), high, f, 'rotateX(90deg)', 4);
+        plate('post', WALL, high, side * (a + WALL / 2), 0, f, '', 899);
+      }
+      plate('rim', w, WALL, 0, low, f, 'rotateX(90deg)', 899);
+      plate('front', w + 2 * WALL, low, 0, 0, f + 0.001, '', 900, ...(l.stuff === 'wood' ? [el('i', { class: 'grip' })] : []), sign);
+    } else if (at === 'shelf') {
+      const { front: f, back: b, thick, half, ledge: g } = SHELF;
+      plate('board', half * 2, f - b, 0, 0, f, 'rotateX(90deg)', 2);
+      plate('edge', half * 2, thick, 0, -thick, f, '', 3);
+      plate('under', half * 2, 0.5, 0, -thick - 0.5, f - 0.1, '', 1);
+      plate('board ledge', g.half * 2, g.front - g.back, 0, g.high, g.front, 'rotateX(90deg)', 470);
+      plate('edge ledge', g.half * 2, g.high, 0, 0, g.front, '', 471);
+    }
+    // each is a child of the scene itself: only there it has the same eye as the sleeves
+    for (const e of this.plates) e.remove();
+    this.plates = plates;
+    this.scene.prepend(...plates);
   }
 
   // -- moving -------------------------------------------------------------------------------------------------------
 
   private go(i: number): void {
-    const to = clamp(i, 0, Math.max(0, this.all.length - 1));
-    if (Math.round(to) !== Math.round(this.to)) { if (this.page) this.dress(Math.round(this.to), 0); this.page = 0; }
+    const to = clamp(i, 0, Math.max(0, this.row.length - 1)), seen = EYES[this.way].seen[1];
+    if (Math.round(to) !== Math.round(this.to)) this.turn_back();
     // a long way is not run past every sleeve
-    if (Math.abs(to - this.at) > 14) this.at = to - Math.sign(to - this.at) * 14;
+    if (Math.abs(to - this.at) > seen + 1) this.at = to - Math.sign(to - this.at) * (seen + 1);
+    if (calmly()) { this.at = to; this.speed = 0; }
     this.to = to;
     this.tell();
     this.wake();
   }
+  /// The front sleeve goes back into the row as it was.
+  private turn_back(): void { const s = this.row[Math.round(this.to)]; if (this.page && s) this.dress(s, 0); this.page = 0; }
   private wake(): void { if (!this.frame) { this.last = 0; this.frame = requestAnimationFrame((t) => this.draw(t)); } }
   private draw(t: number): void {
     this.frame = 0;
     const dt = this.last ? Math.min(0.05, (t - this.last) / 1000) : 0.016;
     this.last = t;
-    if (!this.grip?.far) this.at += (this.to - this.at) * (1 - Math.exp(-dt * 11));
-    if (Math.abs(this.to - this.at) < 0.002) this.at = this.to;
-    const [before, behind] = SEEN[this.view], n = this.all.length, from = Math.max(0, Math.floor(this.at) - before), until = Math.min(n - 1, Math.ceil(this.at) + behind);
-    for (const [i, e] of this.there) if (i < from || i > until) { e.remove(); this.there.delete(i); }
+    if (!this.grip?.far) [this.at, this.speed] = follow(this.at, this.to, this.speed, dt);
+    if (Math.abs(this.to - this.at) < 0.002 && Math.abs(this.speed) < 0.02 && !this.grip?.far) { this.at = this.to; this.speed = 0; }
+    const way = this.lift_to - this.lift;
+    this.lift = Math.abs(way) < 0.01 ? this.lift_to : this.lift + way * (1 - Math.exp(-dt * 9));
+    const at = this.way, [before, behind] = EYES[at].seen, n = this.row.length, from = Math.max(0, Math.ceil(this.at) - before), until = Math.min(n - 1, Math.floor(this.at) + behind), here = new Set<string>(), front = Math.round(this.to);
     for (let i = from; i <= until; i++) {
-      const e = this.there.get(i) ?? this.make(i), p = place(this.view, i - this.at), k = this.all[i].size === 17 && this.view === 'stand' ? 0.571 : 1;
-      e.style.transform = `translate3d(${p.x * this.size}px, 0, ${p.z * this.size}px) rotateY(${p.turn}deg) rotateX(${p.tilt}deg) scale(${k})`;
-      e.style.opacity = String(p.there);
-      e.style.setProperty('--dark', String(1 - p.light));
-      e.style.zIndex = String(this.view === 'stand' ? 500 - i : 500 - Math.round(Math.abs(i - this.at) * 10));
-      e.setAttribute('aria-selected', String(i === Math.round(this.to)));
+      const s = this.row[i], b = this.there.get(s.uri) ?? this.make(s), p = place(at, i - this.at, b.luck, this.speed);
+      here.add(s.uri);
+      b.e.dataset.i = String(i);
+      if (i === front && this.lift) {
+        const k = this.lift;
+        p.y += k * (at === 'crate' ? 0.95 : 0.2);
+        p.z += k * (at === 'crate' ? 0.05 : 0.3);
+        p.tilt *= 1 - k;
+        p.there *= clamp((1 - k) * 4, 0, 1);
+      }
+      this.set(b.e, p, at === 'crate' ? 700 - Math.round((i - this.at) * 20) : 450 - Math.round(Math.abs(i - this.at) * 10) + (Math.abs(i - this.at) < 0.5 ? 40 : 0), s.size === 17 && (at === 'crate' || at === 'shelf') ? 0.571 : 1);
+      b.e.setAttribute('aria-selected', String(i === front));
+      this.sharp(b, s, Math.abs(i - this.at) < 0.02);
     }
-    if (this.at !== this.to || this.grip?.far) this.frame = requestAnimationFrame((x) => this.draw(x));
+    for (const [uri, b] of this.there) if (!here.has(uri)) { b.e.remove(); this.there.delete(uri); }
+    this.divide(at, from, until);
+    if (this.at !== this.to || this.speed || this.lift !== this.lift_to || this.grip?.far) this.frame = requestAnimationFrame((x) => this.draw(x));
   }
-  private make(i: number): HTMLElement {
-    const s = this.all[i], e = el('div', { class: 'sleeve', role: 'option', 'aria-label': `${s.name}, ${s.artist}` }, el('div', { class: 'card' }, el('div', { class: 'face' }), el('div', { class: 'rear' })));
-    e.dataset.i = String(i);
-    this.there.set(i, e);
-    this.dress(i, i === Math.round(this.to) ? this.page : 0);
+  private set(e: HTMLElement, p: Spot, over: number, k: number): void {
+    const s = this.size;
+    e.style.transform = `${this.eye} translate3d(${(p.x * s).toFixed(2)}px, ${(-p.y * s).toFixed(2)}px, ${(p.z * s).toFixed(2)}px) rotateY(${p.turn.toFixed(3)}deg) rotateX(${p.tilt.toFixed(3)}deg) scale(${k})`;
+    e.style.opacity = p.there < 1 ? p.there.toFixed(3) : '';
+    e.style.setProperty('--dark', (1 - p.light).toFixed(3));
+    e.style.zIndex = String(over);
+  }
+  /// The dividers of the record shop, wherever another letter begins.
+  private divide(at: Setting, from: number, until: number): void {
+    const by = this.order, on = at === 'crate' && this.design === 'shop' && (by === 'artist' || by === 'name') && !this.abc.hidden;
+    for (const [i, e] of this.cards) if (!on || i < from || i > until) { e.remove(); this.cards.delete(i); }
+    if (!on) return;
+    for (let i = from; i <= until; i++) {
+      const c = letter(this.row[i][by]);
+      if (i && letter(this.row[i - 1][by]) === c) continue;
+      let e = this.cards.get(i);
+      if (!e) {
+        e = el('div', { class: 'divide' }, el('b', {}, c));
+        e.style.cssText = `background:${CARD.paper};color:${CARD.letter};height:calc(var(--s) * ${CARD.high});margin-top:calc(var(--s) * ${-CARD.high})`;
+        this.cards.set(i, e);
+        this.scene.append(e);
+      }
+      this.set(e, divider(i - this.at), 700 - Math.round((i - 0.5 - this.at) * 20), 1);
+    }
+  }
+  /// A sleeve is a flat box: front, back, the upper edge, the spine on the left, and the open side.
+  private make(s: Sleeve): Body {
+    const card = el('div', { class: 'card' }, el('div', { class: 'face' }), el('div', { class: 'rear' }), el('i', { class: 'top' }), el('i', { class: 'spine' }), el('i', { class: 'gap' })), e = el('div', { class: 'sleeve', role: 'option', 'aria-label': `${s.name}, ${s.artist}` }, card, el('div', { class: 'mirror' }));
+    e.style.setProperty('--thick', `calc(var(--s) * ${THICK})`);
+    const body: Body = { e, card, json: JSON.stringify(s), luck: luck(s.uri), fine: false };
+    this.there.set(s.uri, body);
+    this.dress(s, s === this.row[Math.round(this.to)] ? this.page : 0);
     this.scene.append(e);
-    return e;
+    return body;
   }
-  /// Shows a picture of a sleeve; without one its name stands on it.
-  private dress(i: number, page: number): void {
-    const s = this.all[i], face = this.there.get(i)?.querySelector('.face');
-    if (!s || !face) return;
-    const name = el('div', { class: 'named' }, el('b', {}, s.name), el('span', {}, s.artist)), src = s.pages[page];
-    if (!src) { face.replaceChildren(name); return; }
-    const img = el('img', { src, alt: '', draggable: 'false', class: page ? 'whole' : '' });
-    img.addEventListener('error', () => img.replaceWith(name), { once: true });
+  private named(s: Sleeve): HTMLElement { return el('div', { class: 'named' }, el('b', {}, s.name), el('span', {}, s.artist)); }
+  /// Shows a picture of a sleeve; without one its name stands on it. In the row small pictures do.
+  private dress(s: Sleeve, page: number): void {
+    const b = this.there.get(s.uri), face = b?.card.querySelector('.face');
+    if (!b || !face) return;
+    const src = page > 0 ? s.pages[page] : s.small ?? s.pages[0], mirror = b.e.querySelector('.mirror')!;
+    b.fine = page > 0;
+    if (!src) { face.replaceChildren(this.named(s)); mirror.replaceChildren(this.named(s)); return; }
+    const img = el('img', { src, alt: '', draggable: 'false', class: page > 0 ? 'whole' : '' });
+    img.addEventListener('error', () => { img.replaceWith(this.named(s)); }, { once: true });
+    if (page <= 0) img.addEventListener('load', () => b.e.style.setProperty('--spine', spine(img)), { once: true });
     face.replaceChildren(img);
+    if (page <= 0) mirror.replaceChildren(el('img', { src, alt: '' }));
   }
-  /// Turns the front sleeve over to its next picture.
+  /// The front sleeve gets its large picture as soon as that has come.
+  private sharp(b: Body, s: Sleeve, still: boolean): void {
+    if (!still || b.fine || !s.pages[0]) return;
+    b.fine = true;
+    const img = new Image();
+    img.src = s.pages[0];
+    img.decode().then(() => { const now = b.card.querySelector<HTMLImageElement>('.face img:not(.whole)'); if (now) now.src = img.src; }, () => undefined);
+  }
+  /// Turns the front sleeve over: to its next picture, and in the flow to the list of its titles.
   private leaf(): void {
-    const i = Math.round(this.to), s = this.all[i], card = this.there.get(i)?.querySelector('.card');
-    if (!s || !card || s.pages.length < 2) return;
-    this.page = (this.page + 1) % s.pages.length;
-    const page = this.page, calmly = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (calmly) { this.dress(i, page); this.tell(); return; }
-    card.animate([{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(90deg)' }], { duration: 170, easing: 'ease-in' }).finished.then(() => {
-      this.dress(i, page);
-      card.animate([{ transform: 'rotateY(-90deg)' }, { transform: 'rotateY(0deg)' }], { duration: 190, easing: 'ease-out' });
-    }, () => undefined);
+    const s = this.row[Math.round(this.to)], b = s && this.there.get(s.uri);
+    if (!b) return;
+    if (this.view !== 'flow' && s.pages.length < 2) return;
+    const page = this.page = this.view === 'flow' ? (this.page ? 0 : -1) : (this.page + 1) % s.pages.length;
+    const change = (): void => { if (page < 0) void this.titles(s, b); else this.dress(s, page); };
     this.tell();
+    if (calmly()) { change(); return; }
+    b.card.animate([{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(90deg)' }], { duration: 190, easing: 'ease-in' }).finished.then(() => {
+      change();
+      b.card.animate([{ transform: 'rotateY(-90deg)' }, { transform: 'rotateY(0deg)' }], { duration: 230, easing: 'ease-out' });
+    }, () => undefined);
   }
-  private put(): void { const s = this.all[Math.round(this.to)]; if (s) { this.link?.do('put', s.uri); this.say(`${this.t('put_on')}: ${s.name}`); } }
+  private async titles(s: Sleeve, b: Body): Promise<void> {
+    const face = b.card.querySelector('.face')!, list = el('ol', {}), note = el('p', {}, this.t('loading'));
+    face.replaceChildren(el('div', { class: 'back' }, el('b', {}, s.name), el('span', {}, s.artist), note, list));
+    const got = await this.link?.titles(s.uri).catch(() => null);
+    note.textContent = got?.length ? '' : this.t('no_titles');
+    list.replaceChildren(...(got ?? []).map((x) => el('li', {}, el('span', {}, x.side && el('i', {}, x.side), x.title), x.secs > 0 && el('span', {}, `${Math.floor(x.secs / 60)}:${String(Math.round(x.secs % 60) % 60).padStart(2, '0')}`))));
+  }
+  /// The front sleeve is drawn out, then its record comes onto the platter.
+  private put(): void {
+    const s = this.row[Math.round(this.to)];
+    if (!s || this.lift_to) return;
+    if (s.missing) { this.windows?.match(s, null); return; }
+    const done = (): void => { this.lift_to = 0; this.wake(); };
+    this.lift_to = 1;
+    this.wake();
+    window.setTimeout(() => {
+      if (!s.id) { this.link?.do('put', s.uri); this.say(`${this.t('put_on')}: ${s.name}`); done(); return; }
+      this.say(this.t('looking'));
+      this.link?.lay(s.id).then((r) => { if (r.ask) this.windows?.match(s, r.ask); else this.say(`${this.t('put_on')}: ${s.name}`); }, (e) => this.say(e?.message ?? this.t('off_line'))).finally(done);
+    }, calmly() ? 0 : 420);
+  }
   private tell(): void {
-    const s = this.all[Math.round(this.to)], range = this.range();
+    const s = this.row[Math.round(this.to)], range = this.range();
     range.value = String(Math.round(this.to));
-    range.style.setProperty('--at', `${(100 * Math.round(this.to)) / Math.max(1, this.all.length - 1)}%`);
+    range.style.setProperty('--at', `${(100 * Math.round(this.to)) / Math.max(1, this.row.length - 1)}%`);
     this.wide.hidden = !s?.pages.length;
-    if (!s) { this.words.replaceChildren(el('div', {}, el('b', {}, this.t(!this.count ? 'loading' : this.only ? 'no_favorites' : 'stand_empty')))); return; }
+    clearTimeout(this.rest);
+    if (!s) { this.words.replaceChildren(el('div', {}, el('b', {}, this.t(!this.ready ? 'loading' : this.list === 'collection' && this.link?.state?.collection.busy && !this.all.length ? 'reading' : this.list === 'collection' && this.link?.state?.collection.trouble && !this.all.length ? this.link.state.collection.trouble as Word : this.all.length ? 'nothing' : this.list === 'favorites' ? 'no_favorites' : this.list === 'collection' ? 'no_collection' : 'stand_empty')))); return; }
     this.mark.set(s.favorite);
+    this.mark.root.hidden = !!s.id && !s.match;
+    // whether there is music for it is asked only for what is looked at
+    if (s.id && !s.match && !s.missing && !s.unsure) this.rest = window.setTimeout(() => void this.link?.look_for(s.id!).catch(() => undefined), 1500);
+    const version = kind_of(s.uri) === 'album' && !s.id && click(el('button', {}, this.t('pressing')), () => this.windows?.versions(s.uri, s.name)), match = !!s.id && (s.match || s.missing || s.unsure) && click(el('button', {}, this.t('match')), () => this.windows?.match(s, null));
     this.words.replaceChildren(
-      el('div', {}, el('b', {}, s.name), el('span', { class: 'dim' }, [s.artist, s.year, s.pages.length > 1 && `${this.t('picture')} ${this.page + 1}/${s.pages.length}`, s.busy && this.t('versions_busy')].filter(Boolean).join(' · '))),
-      this.mark.root, ...(kind_of(s.uri) === 'album' ? [click(el('button', {}, this.t('pressing')), () => this.windows?.versions(s.uri, s.name))] : []), click(el('button', { class: 'main' }, this.t('put_on')), () => this.put()));
+      el('div', {}, el('b', {}, s.name), el('span', { class: 'dim' }, [s.artist, s.year, s.note, s.pages.length > 1 && this.page > 0 && `${this.t('picture')} ${this.page + 1}/${s.pages.length}`, s.busy && this.t('versions_busy')].filter(Boolean).join(' · ')), !!s.missing && el('span', { class: 'missing' }, this.t('missing'))),
+      this.mark.root, ...[version, match].filter((x): x is HTMLButtonElement => !!x), click(el('button', { class: 'main', ...(s.missing ? { disabled: '' } : {}) }, this.t('put_on')), () => this.put()));
   }
 
   // -- hands --------------------------------------------------------------------------------------------------------
@@ -219,13 +490,13 @@ export class Stand extends Card<Config> {
     return hit ? Number(hit.dataset.i) : -1;
   }
   private down(e: PointerEvent): void {
-    if (e.button || !this.all.length) return;
+    if (e.button || !this.row.length) return;
     this.grip = { x: e.clientX, y: e.clientY, at: this.at, far: false, t: e.timeStamp, v: 0, on: this.under(e) };
   }
   private move(e: PointerEvent): void {
     const g = this.grip;
     if (!g) return;
-    const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    const dx = e.clientX - g.x, dy = e.clientY - g.y, crate = this.way === 'crate';
     if (!g.far) {
       if (Math.hypot(dx, dy) < 8) return;
       g.far = true;
@@ -233,25 +504,26 @@ export class Stand extends Card<Config> {
       this.wake();
     }
     // pulling a sleeve towards oneself brings the next one, and so does a stroke to the left
-    const way = (e.pointerType === 'mouse' && this.view === 'stand' && Math.abs(dy) > Math.abs(dx) ? dy : -dx) / (this.size * (this.view === 'stand' ? 0.28 : 0.55)), was = this.at;
-    this.at = clamp(g.at + way, -0.3, this.all.length - 0.7);
+    const way = (e.pointerType === 'mouse' && crate && Math.abs(dy) > Math.abs(dx) ? dy : -dx) / (this.size * { crate: 0.28, shelf: 0.4, carousel: 0.62, flow: 0.36 }[this.way]), was = this.at;
+    this.at = clamp(g.at + way, -0.3, this.row.length - 0.7);
     const dt = Math.max(1, e.timeStamp - g.t);
     g.v = g.v * 0.6 + ((this.at - was) / dt) * 400;
     g.t = e.timeStamp;
-    if (Math.round(this.at) !== Math.round(this.to)) { const to = clamp(Math.round(this.at), 0, this.all.length - 1); if (this.page) { this.dress(Math.round(this.to), 0); this.page = 0; } this.to = to; this.tell(); }
+    this.speed = g.v;
+    if (Math.round(this.at) !== Math.round(this.to)) { this.turn_back(); this.to = clamp(Math.round(this.at), 0, this.row.length - 1); this.tell(); }
   }
   private up(e: PointerEvent): void {
     const g = this.grip;
     this.grip = null;
     if (!g) return;
-    if (g.far) { const flick = e.timeStamp - g.t < 80 ? g.v * 0.5 : 0; this.go(Math.round(this.at + clamp(flick, -8, 8))); return; }
+    if (g.far) { const flick = e.timeStamp - g.t < 80 ? g.v * 0.5 : 0; this.speed = clamp(this.speed, -20, 20); this.go(Math.round(this.at + clamp(flick, -8, 8))); return; }
     // the first click waits whether a second one comes
     if (e.timeStamp - this.tapped < DOUBLE) { clearTimeout(this.tap); this.tapped = 0; this.other(); return; }
     this.tapped = e.timeStamp;
     this.tap = window.setTimeout(() => { if (g.on === Math.round(this.to)) this.leaf(); else if (g.on >= 0) this.go(g.on); }, DOUBLE);
   }
   private wheel(e: WheelEvent): void {
-    const by = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY, next = this.to + clamp(by / 100, -1, 1), n = this.all.length - 1;
+    const by = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY, next = this.to + clamp(by / 100, -1, 1), n = this.row.length - 1;
     // at the ends the page scrolls on
     if (!by || (next < 0 && this.to <= 0) || (next > n && this.to >= n)) return;
     e.preventDefault();
