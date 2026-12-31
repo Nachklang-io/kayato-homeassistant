@@ -168,6 +168,8 @@ actions:
 
 ## Development
 
+The rooms of the covers card are rendered with Blender by `tools/stage/render.py`, for exactly the measures in `card/src/scene.ts`, and packed by `tools/stage/pack.py`.
+
 ```sh
 python3 tools/export.py <KAYATO checkout>   # model and pictures from KAYATO, version in card/KAYATO_VERSION
 python3 tools/shader.py <KAYATO checkout>   # its shader

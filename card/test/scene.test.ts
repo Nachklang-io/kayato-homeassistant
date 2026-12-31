@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { CRATE, EYES, GAP, LOOKS, SHELF, follow, luck, place, type Setting } from '../src/scene';
+import { CRATE, EYES, GAP, LOOKS, SHELF, ROOMS, follow, luck, place, type Setting } from '../src/scene';
 
 const ALL = Object.keys(EYES) as Setting[];
 
@@ -47,5 +48,15 @@ test('the text of every design can be read', () => {
   for (const [name, k] of Object.entries(LOOKS)) {
     assert.ok(contrast(k.ink, k.floor[1]) >= 7 && contrast(k.dim, k.floor[1]) >= 4.5 && contrast(k.ink, k.key) >= 4.5, `${name} ${contrast(k.ink, k.floor[1])} ${contrast(k.dim, k.floor[1])}`);
     for (const m of k.main) assert.ok(contrast(k.on_main, m) >= 4.5, `${name} ${m} ${contrast(k.on_main, m)}`);
+  }
+});
+test('the pictures of the rooms were made for these eyes', () => {
+  const made = JSON.parse(readFileSync(new URL('../../tools/stage/eyes.json', import.meta.url), 'utf8'));
+  for (const at of ALL) {
+    const { tall, ratio, ...eye } = made[at === 'crate' || at === 'shelf' ? at : 'stage'], { far, down, to, size, wide } = EYES[at];
+    assert.deepEqual({ far, down, to }, eye, at);
+    assert.deepEqual({ tall, ratio }, ROOMS[at === 'crate' || at === 'shelf' ? at : 'stage']);
+    // the card is as high as wide at most, and the room reaches from its top to its bottom
+    assert.ok(Math.max(1 / size, 0.99 / wide) <= tall, at);
   }
 });

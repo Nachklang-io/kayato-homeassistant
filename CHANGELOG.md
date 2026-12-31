@@ -1,7 +1,8 @@
 # Changelog
 
-## 0.7.1
+## 0.8.0
 
+- The four designs look like photographs: crates, shelf and rooms are now pictures from a light simulation, and the sleeves stand in their light, with the shadows and reflections that belong to it.
 - My records: all pictures of your pressing at Discogs can be seen, in full screen by swiping and in the stand by turning the sleeve over. They are fetched when a record is looked at.
 
 ## 0.7.0

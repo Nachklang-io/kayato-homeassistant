@@ -3,8 +3,8 @@
 import { Card, file } from './base';
 import { click, el, heart, icon } from './dom';
 import { kind_of, type Link, type List, type Sleeve, type State } from './link';
-import { CARD, CRATE, DESIGNS, EYES, LOOKS, SHELF, THICK, VIEWS, WALL, clamp, divider, follow, luck, place, setting, type Design, type Eye, type Setting, type Spot, type View } from './scene';
-import { spine, stuff } from './stuff';
+import { CARD, CRATE, DESIGNS, EYES, LOOKS, THICK, VIEWS, WALL, clamp, divider, follow, luck, place, setting, type Design, type Eye, type Setting, type Spot, type View, ROOMS, room } from './scene';
+import { paper, spine } from './stuff';
 import type { Windows } from './windows';
 import type { Word } from './words';
 
@@ -48,6 +48,8 @@ export class Stand extends Card<Config> {
   private cards = new Map<number, HTMLElement>();
   private scene = el('div');
   private plates: HTMLElement[] = [];
+  /// Pictures of rooms that are there: they need not fade in again.
+  private readonly loaded = new Set<string>();
   private words = el('div');
   private root = el('div');
   private wide = el('button');
@@ -278,11 +280,10 @@ export class Stand extends Card<Config> {
   private paint(): void {
     const l = LOOKS[this.design], css = this.root.style, set = (v: Record<string, string>): void => { for (const [k, x] of Object.entries(v)) css.setProperty(k, x); };
     set({
-      '--wall-in': l.wall[0], '--wall-out': l.wall[1], '--lit': `${l.lit * 100}%`, '--floor-far': l.floor[0], '--floor-near': l.floor[1], '--stuff': stuff(l), '--mark': l.mark, '--gold': l.stuff === 'metal' ? l.mark : l.main[1], '--mirror': String(l.mirror), '--shade': String(l.shade),
+      '--wall-in': l.wall[0], '--wall-out': l.wall[1], '--lit': `${l.lit * 100}%`, '--floor-far': l.floor[0], '--floor-near': l.floor[1], '--mark': l.mark, '--tint': l.tint, '--paper': paper(), '--gold': l.gold, '--mirror': String(l.mirror), '--shade': String(l.shade),
       '--ink': l.ink, '--dim': l.dim, '--key': l.key, '--main-in': l.main[0], '--main-out': l.main[1], '--on-main': l.on_main, '--primary-text-color': l.ink, '--secondary-text-color': l.dim, '--divider-color': `color-mix(in srgb, ${l.dim} 45%, transparent)`, '--secondary-background-color': l.key,
     });
     this.root.dataset.design = this.design;
-    this.root.dataset.stuff = l.stuff;
     const flip = this.root.querySelector('.flip')!, say = (e: Element, text: string): void => { e.setAttribute('title', text); e.setAttribute('aria-label', text); };
     say(flip, `${this.t('view')}: ${this.t(`v_${this.view}`)}`);
     say(this.look_key, `${this.t('design')}: ${this.t(`d_${this.design}`)}`);
@@ -300,34 +301,29 @@ export class Stand extends Card<Config> {
     this.build(at);
     this.wake();
   }
-  /// The crate or the shelf: plates in space, those that are behind first. Each stands on the middle of its lower edge.
+  /// The room is a picture; before the sleeves stand the front board, which is a picture too, and what is written on it.
   private build(at: Setting): void {
-    const l = LOOKS[this.design], plates: HTMLElement[] = [], s = this.size;
-    const plate = (kind: string, w: number, h: number, x: number, y: number, z: number, turn: string, over: number, ...kids: Node[]): void => {
-      const e = el('div', { class: `plate ${kind}` }, ...kids);
-      e.style.cssText = `width:${w * s}px;height:${h * s}px;margin:${-h * s}px 0 0 ${(-w * s) / 2}px;z-index:${over};transform:${this.eye} translate3d(${x * s}px,${-y * s}px,${z * s}px) ${turn}`;
+    const l = LOOKS[this.design], plates: HTMLElement[] = [], s = this.size, kind = room(at), { tall, ratio } = ROOMS[kind], w = tall * ratio * s;
+    const picture = (part: string, over: number): void => {
+      const src = file(`${this.design}-${part}.webp`), e = el('img', { class: `room ${part}`, alt: '', draggable: 'false', src });
+      e.style.cssText = `width:${w}px;height:${tall * s}px;margin:${(-tall * s) / 2}px 0 0 ${-w / 2}px;z-index:${over}`;
+      if (!this.loaded.has(src)) { e.classList.add('late'); e.decode().then(() => { this.loaded.add(src); e.classList.remove('late'); }, () => undefined); }
       plates.push(e);
     };
+    const plate = (name: string, wide: number, high: number, x: number, y: number, z: number, turn: string, over: number, ...kids: Node[]): void => {
+      const e = el('div', { class: `plate ${name}` }, ...kids);
+      e.style.cssText = `width:${wide * s}px;height:${high * s}px;margin:${-high * s}px 0 0 ${(-wide * s) / 2}px;z-index:${over};transform:${this.eye} translate3d(${x * s}px,${-y * s}px,${z * s}px) ${turn}`;
+      plates.push(e);
+    };
+    picture(kind, 1);
+    this.scene.classList.toggle('wider', this.scene.clientWidth > w);
     if (at === 'crate') {
-      const { half: a, front: f, back: b, low, high } = CRATE, w = 2 * a, deep = f - b, sign = l.stuff === 'wood' ? el('span', { class: 'name' }, this.t(`list_${this.list}`)) : el('img', { class: 'logo', alt: '', src: this.link?.state?.logo ?? file('badge.png') });
-      plate('ground', w * 2.1, deep * 1.9, 0, -0.005, f + 0.42, 'rotateX(90deg)', 1);
-      plate('inside floor', w, deep, 0, 0, f, 'rotateX(90deg)', 2);
-      plate('inside end', w, high, 0, 0, b, '', 2);
-      plate('rim', w + 2 * WALL, WALL, 0, high, b, 'rotateX(90deg)', 2);
-      for (const side of [-1, 1]) {
-        plate(`inside ${side < 0 ? 'left' : 'right'}`, deep, high, side * a, 0, (f + b) / 2, `rotateY(${-side * 90}deg)`, 3);
-        plate('rim along', WALL, deep, side * (a + WALL / 2), high, f, 'rotateX(90deg)', 4);
-        plate('post', WALL, high, side * (a + WALL / 2), 0, f, '', 899);
-      }
-      plate('rim', w, WALL, 0, low, f, 'rotateX(90deg)', 899);
-      plate('front', w + 2 * WALL, low, 0, 0, f + 0.001, '', 900, ...(l.stuff === 'wood' ? [el('i', { class: 'grip' })] : []), sign);
-    } else if (at === 'shelf') {
-      const { front: f, back: b, thick, half, ledge: g } = SHELF;
-      plate('board', half * 2, f - b, 0, 0, f, 'rotateX(90deg)', 2);
-      plate('edge', half * 2, thick, 0, -thick, f, '', 3);
-      plate('under', half * 2, 0.5, 0, -thick - 0.5, f - 0.1, '', 1);
-      plate('board ledge', g.half * 2, g.front - g.back, 0, g.high, g.front, 'rotateX(90deg)', 470);
-      plate('edge ledge', g.half * 2, g.high, 0, 0, g.front, '', 471);
+      const { half: a, front: f, back: b, low, high } = CRATE, deep = f - b;
+      // where sleeves stand no light comes in
+      plate('dark deep', 2 * a, deep, 0, 0.012, f - WALL, 'rotateX(90deg)', 2);
+      for (const side of [-1, 1]) plate('dark', deep, high, side * (a - 0.002), 0, (f + b) / 2 - WALL, `rotateY(${-side * 90}deg)`, 3);
+      picture('front', 899);
+      plate('sign', 2 * a, low, 0, 0, f + 0.003, '', 900, l.sign === 'name' ? el('span', { class: 'name' }, this.t(`list_${this.list}`)) : el('img', { class: 'logo', alt: '', src: this.link?.state?.logo ?? file('badge.png') }));
     }
     // each is a child of the scene itself: only there it has the same eye as the sleeves
     for (const e of this.plates) e.remove();
@@ -376,6 +372,7 @@ export class Stand extends Card<Config> {
     }
     for (const [uri, b] of this.there) if (!here.has(uri)) { b.e.remove(); this.there.delete(uri); }
     this.divide(at, from, until);
+    this.scene.style.setProperty('--full', at === 'crate' ? clamp((n - this.at) / 9, 0, 1).toFixed(2) : '0');
     if (this.at !== this.to || this.speed || this.lift !== this.lift_to || this.grip?.far) this.frame = requestAnimationFrame((x) => this.draw(x));
   }
   private set(e: HTMLElement, p: Spot, over: number, k: number): void {

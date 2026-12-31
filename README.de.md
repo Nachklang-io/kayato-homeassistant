@@ -176,6 +176,8 @@ actions:
 
 ## Entwicklung
 
+Die Räume der Cover-Karte berechnet Blender mit `tools/stage/render.py`, genau für die Maße in `card/src/scene.ts`; `tools/stage/pack.py` verpackt sie.
+
 Siehe [README.md](README.md#development).
 
 [MIT-Lizenz](LICENSE) · [Fremde Bestandteile](THIRD_PARTY_NOTICES.md)

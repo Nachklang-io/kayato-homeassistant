@@ -24,6 +24,9 @@ export const THICK = 0.016, WALL = 0.045;
 export const CRATE = { half: 0.56, front: 0.24, back: -1.12, low: 0.25, high: 0.4 };
 /// The shelf: its front and back edge, how thick the board is, and the ledge that holds the front sleeve.
 export const SHELF = { front: 0.36, back: -0.8, thick: 0.13, half: 3, ledge: { half: 0.66, high: 0.06, front: 0.2, back: -0.08 } };
+/// The pictures of the rooms, made by tools/stage/render.py for exactly these eyes: how high they are in sleeves, and how much wider.
+export const ROOMS: Record<'crate' | 'shelf' | 'stage', { tall: number; ratio: number }> = { crate: { tall: 1.72, ratio: 2.4 }, shelf: { tall: 2.3, ratio: 1.9 }, stage: { tall: 1.95, ratio: 2.2 } };
+export const room = (at: Setting): keyof typeof ROOMS => (at === 'crate' || at === 'shelf' ? at : 'stage');
 /// Distance of two sleeves in the crate, on the shelf and in the flow; how far those on the ring stand apart, and from its middle.
 export const GAP = { crate: 0.074, shelf: 0.034, flow: 0.2, ring: Math.PI / 6, radius: 1.95 };
 
@@ -62,18 +65,18 @@ export const divider = (d: number): Spot => place('crate', d < 0.5 ? (d - 0.5) *
 export interface Look {
   /// Behind everything: the middle of the light, its rim, and its place from above; then the floor from near the wall to the eye.
   wall: [string, string]; lit: number; floor: [string, string];
-  /// The material of crate or shelf: its ground, its dark and its bright grain.
-  stuff: 'metal' | 'wood' | 'acrylic'; grain: [string, string, string];
+  /// What stands on the front of the crate, the thin lines, and the light of the room as it falls on the sleeves.
+  sign: 'logo' | 'name'; gold: string; tint: string;
   /// Writing and lines on it, the text below, its quieter kind, and the keys.
   mark: string; ink: string; dim: string; key: string; main: [string, string]; on_main: string;
   /// How strongly the floor mirrors, and how dark shadows are.
   mirror: number; shade: number;
 }
 export const LOOKS: Record<Design, Look> = {
-  gold: { wall: ['#47464a', '#161618'], lit: 0.3, floor: ['#1c1c1f', '#0c0c0e'], stuff: 'metal', grain: ['#26262a', '#141416', '#3d3d43'], mark: '#ddb866', ink: '#f2ead8', dim: '#a39d90', key: '#2d2d31', main: ['#e8c67c', '#b98f3c'], on_main: '#17130a', mirror: 0.3, shade: 0.75 },
-  shop: { wall: ['#7a6150', '#3a2b22'], lit: 0.25, floor: ['#4a372b', '#2a1e17'], stuff: 'wood', grain: ['#cfa066', '#a87440', '#e6c08a'], mark: '#4a2c14', ink: '#fbf1e2', dim: '#cdb9a3', key: '#5a4436', main: ['#edc387', '#c78f4d'], on_main: '#2a1808', mirror: 0.16, shade: 0.6 },
-  walnut: { wall: ['#f1ebe1', '#cfc3b2'], lit: 0.2, floor: ['#c4b49b', '#cdbfa9'], stuff: 'wood', grain: ['#6d432a', '#3d2214', '#8f5f3f'], mark: '#e9cfae', ink: '#2c2119', dim: '#574a3c', key: '#efe7da', main: ['#7f5133', '#5a3520'], on_main: '#fff6ea', mirror: 0.14, shade: 0.45 },
-  acrylic: { wall: ['#ffffff', '#d5dae1'], lit: 0.35, floor: ['#e9ecf0', '#c3cad3'], stuff: 'acrylic', grain: ['#ffffff', '#9aa6b4', '#ffffff'], mark: '#5a6675', ink: '#1d242c', dim: '#47515d', key: '#ffffff', main: ['#39434f', '#1f262e'], on_main: '#ffffff', mirror: 0.24, shade: 0.32 },
+  gold: { wall: ['#47464a', '#161618'], lit: 0.3, floor: ['#1c1c1f', '#0c0c0e'], sign: 'logo', gold: '#ddb866', tint: 'rgba(255, 214, 160, .05)', mark: '#ddb866', ink: '#f2ead8', dim: '#a39d90', key: '#2d2d31', main: ['#e8c67c', '#b98f3c'], on_main: '#17130a', mirror: 0.3, shade: 0.75 },
+  shop: { wall: ['#7a6150', '#3a2b22'], lit: 0.25, floor: ['#4a372b', '#2a1e17'], sign: 'name', gold: '#c78f4d', tint: 'rgba(255, 205, 140, .09)', mark: '#4a2c14', ink: '#fbf1e2', dim: '#cdb9a3', key: '#5a4436', main: ['#edc387', '#c78f4d'], on_main: '#2a1808', mirror: 0.16, shade: 0.6 },
+  walnut: { wall: ['#f1ebe1', '#cfc3b2'], lit: 0.2, floor: ['#c4b49b', '#cdbfa9'], sign: 'name', gold: '#5a3520', tint: 'rgba(255, 214, 160, .12)', mark: '#e9cfae', ink: '#2c2119', dim: '#574a3c', key: '#efe7da', main: ['#7f5133', '#5a3520'], on_main: '#fff6ea', mirror: 0.14, shade: 0.45 },
+  acrylic: { wall: ['#ffffff', '#d5dae1'], lit: 0.35, floor: ['#e9ecf0', '#c3cad3'], sign: 'logo', gold: '#1f262e', tint: 'rgba(225, 238, 255, .08)', mark: '#5a6675', ink: '#1d242c', dim: '#47515d', key: '#ffffff', main: ['#39434f', '#1f262e'], on_main: '#ffffff', mirror: 0.24, shade: 0.32 },
 };
 /// The dividers of the record shop: paper and letter.
 export const CARD = { paper: '#efe6cf', letter: '#3a332a', high: 1.075 };
