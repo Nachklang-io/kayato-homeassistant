@@ -276,6 +276,11 @@ def read_link(data: Any) -> str:
     return next((i for r in _rows(data, "relations") if (i := _str(_sub(r, "release"), "id"))), "")
 
 
+def read_links(data: Any) -> list[str]:
+    """All releases that carry an address."""
+    return list(dict.fromkeys(i for r in _rows(data, "relations") if is_id(i := _str(_sub(r, "release"), "id"))))
+
+
 def read_group(data: Any) -> str:
     """The group of releases that an answer names first."""
     for g in _rows(data, "release-groups"):
@@ -430,6 +435,11 @@ def read_pictures(data: Any) -> list[Pic]:
         # the one that the archive itself shows as the front comes first
         out.insert(0 if x.get("front") is True else len(out), p)
     return out
+
+
+def original(u: str) -> str:
+    """The address of the scan as somebody has uploaded it; empty when there is nothing larger than the picture itself."""
+    return re.sub(r"-(250|500|1200)\.jpg$", "", u) if is_archive(u) and re.search(r"-(250|500|1200)\.jpg$", u) else ""
 
 
 def _mark(w: str) -> int | None:

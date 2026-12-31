@@ -124,6 +124,17 @@ class Finder:
         """All pictures of a release at Discogs, its front first."""
         return ar.read_found(await self._discogs(f"releases/{id_}")).pics[:MOST_PICS] if ar.is_number(id_) else []
 
+    async def scans(self, id_: str) -> tuple[list[str], bool]:
+        """The pictures of the same pressing in the Cover Art Archive, where MusicBrainz knows it by its number at Discogs; and whether the back is among them."""
+        if not ar.is_number(id_):
+            return [], False
+        link = quote(f"https://www.discogs.com/release/{id_}", safe="")
+        for release in ar.read_links(await self._mb(f"/url?resource={link}&inc=release-rels"))[:3]:
+            art = ar.art_of(release, await self._pics(f"/release/{release}/"))
+            if art.pages:
+                return [*art.pages, *filter(None, art.labels)], art.back
+        return [], False
+
     async def owned(self, user: str, part: Callable[[list[ar.Owned]], None] | None = None) -> list[ar.Owned]:
         """The vinyl in somebody's collection, the newest first. Without a name it is the key's own user. `part` gets what is there after each page."""
         if not user:

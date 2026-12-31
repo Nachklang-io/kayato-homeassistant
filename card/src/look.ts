@@ -26,9 +26,10 @@ export class Look {
   /// How much larger than the whole picture it is shown.
   private times = 1;
   private tapped = -1e9;
+  private wait = 0;
 
   constructor(private readonly t: (w: Word) => string) {
-    this.full = new Full(this.root, t, (on) => { if (!on) { this.seen = null; this.strip.replaceChildren(); } }, undefined, true);
+    this.full = new Full(this.root, t, (on) => { if (!on) { this.seen = null; clearTimeout(this.wait); this.strip.replaceChildren(); } }, undefined, true);
     this.before = click(el('button', { class: 'gear step', 'aria-label': t('back'), title: t('back') }, icon('left')), () => this.go(this.at - 1));
     this.after = click(el('button', { class: 'gear step', 'aria-label': t('next'), title: t('next') }, icon('right')), () => this.go(this.at + 1));
     this.root.append(this.strip, this.full.key, el('div', { class: 'below' }, el('div', { class: 'who' }, this.name, this.who, this.from), el('div', { class: 'steps' }, this.before, this.count, this.after)));
@@ -60,13 +61,15 @@ export class Look {
     if (!this.seen || this.seen.uri !== s.uri || !s.pages.length || JSON.stringify(this.seen.pages) === JSON.stringify(s.pages)) return;
     const page = this.seen.pages[this.at];
     this.fill(s);
-    this.at = Math.max(0, s.pages.indexOf(page));
+    const now = s.pages.indexOf(page);
+    this.at = now < 0 ? Math.min(this.at, s.pages.length - 1) : now;
     this.stay();
     this.tell();
   }
 
   private fill(s: Seen): void {
-    this.seen = s;
+    // a copy: the list puts new pictures into the same sleeve
+    this.seen = { ...s, pages: [...s.pages] };
     this.name.textContent = s.name;
     this.who.textContent = s.artist;
     this.from.hidden = !s.discogs;
@@ -159,7 +162,21 @@ export class Look {
     this.at = i;
     this.tell();
   }
+  /// The picture in sight comes as it was scanned, once it is looked at; the others need not be held that large.
+  private sharpen(): void {
+    clearTimeout(this.wait);
+    const seen = this.seen, at = this.at;
+    this.strip.querySelectorAll('img').forEach((img, i) => { const src = seen?.pages[i]; if (src && Math.abs(i - at) > 1 && img.dataset.full) { delete img.dataset.full; img.src = src; } });
+    const img = this.strip.children[at]?.querySelector('img'), src = seen?.pages[at];
+    if (!img || !src?.endsWith('#full') || img.dataset.full) return;
+    this.wait = window.setTimeout(() => {
+      const large = new Image();
+      large.src = src.replace('#full', '?full');
+      large.decode().then(() => { if (this.seen === seen && this.at === at && img.isConnected) { img.dataset.full = '1'; img.src = large.src; } }, () => undefined);
+    }, 300);
+  }
   private tell(): void {
+    this.sharpen();
     const n = this.strip.children.length;
     this.count.textContent = `${this.at + 1} / ${n}`;
     this.before.disabled = !this.at;

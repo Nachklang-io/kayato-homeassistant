@@ -16,7 +16,9 @@ Colour = tuple[int, int, int]
 PART = {30: 0.342, 17: 0.516}
 # pixels of the largest picture that is opened, and of the pictures that come out
 MOST = 40_000_000
-LABEL_PX, DISC_PX, SMALL_PX = 640, 1024, 400
+# a scan may have more, for a JPEG is opened smaller
+MOST_SCAN = 160_000_000
+LABEL_PX, DISC_PX, SMALL_PX, LARGE_PX = 640, 1024, 400, 3600
 _TURNS = [(math.cos(i * math.tau / 32), math.sin(i * math.tau / 32)) for i in range(32)]
 
 
@@ -185,6 +187,21 @@ def label(data: bytes, part: float) -> bytes:
 def disc(data: bytes) -> bytes:
     """A picture disc as a square that it fills."""
     return _jpeg(_trimmed(_open(data)), DISC_PX)
+
+
+def large(data: bytes) -> bytes:
+    """A scan for the whole screen, where small print is to be read; a small enough JPEG stays as it is."""
+    img = Image.open(io.BytesIO(data))
+    if img.width * img.height > (MOST_SCAN if img.format == "JPEG" else 2 * MOST):
+        raise ValueError("too large")
+    if img.format == "JPEG" and max(img.size) <= LARGE_PX and len(data) < 6_000_000 and img.mode in ("RGB", "L"):
+        return data
+    img.draft("RGB", (LARGE_PX, LARGE_PX))
+    img = img.convert("RGB")
+    img.thumbnail((LARGE_PX, LARGE_PX), Image.Resampling.LANCZOS)
+    out = io.BytesIO()
+    img.save(out, "JPEG", quality=88)
+    return out.getvalue()
 
 
 def small(data: bytes) -> bytes:

@@ -47,6 +47,8 @@ class Collection:
         self.unsure: dict[str, list[dict[str, Any]]] = {}
         # all pictures of those that were looked at, and when they came
         self._pages: dict[str, tuple[float, list[str]]] = {}
+        # whose scans were asked for
+        self._asked: set[str] = set()
         self.rev = 0
         self.trouble = ""
         self._came = self._tried = -1e9
@@ -65,6 +67,7 @@ class Collection:
         """The options."""
         self.on, self.user = on, user
         self.records, self._pages, self._at, self.trouble = {}, {}, None, ""
+        self._asked = set()
         self._came = self._tried = -1e9
         if self._job:
             self._job.cancel()
@@ -144,11 +147,25 @@ class Collection:
             self._pages[id_] = time.monotonic(), pages
         return pages
 
+    async def scans(self, id_: str) -> list[str]:
+        """The same with the large scans of the Cover Art Archive before all others, where it has this pressing."""
+        pages = await self.open(id_)
+        if id_ not in self._asked:
+            found, back = await self._finder.scans(id_)
+            self._asked.add(id_)
+            if found:
+                # Discogs may know more of it; its front and back come first there
+                more = pages[2 if back else 1:] if len(pages) > len(found) else []
+                pages = [*found, *more]
+                self._pages[id_] = self._pages[id_][0], pages
+        return pages
+
     def pages(self, id_: str) -> list[str]:
         """Those pictures of a record that are known and may still be shown."""
         came, pages = self._pages.get(id_, (0, []))
         if pages and time.monotonic() - came >= OLD:
             del self._pages[id_]
+            self._asked.discard(id_)
             return []
         return pages
 

@@ -59,6 +59,7 @@ Jede Ansicht passt zu jedem Design. Du blätterst durch Wischen, mit dem Mausrad
 vorderste Hülle dreht sie um, im Album-Fluss zu ihrer Titelliste; ein **Doppeltipp** wechselt zur nächsten Ansicht. Liste,
 Reihenfolge, Ansicht und Design merkt sich jeder Browser. Die Taste oben rechts zeigt die vorderste Hülle im **Vollbild**:
 Wischen schaltet durch Vorderseite, Rückseite und weitere Bilder, zwei Finger oder ein Doppeltipp holen sie näher heran.
+Was das Cover Art Archive hat, kommt dort in der Größe des Scans.
 Escape oder dieselbe Taste bringt das Dashboard zurück.
 
 ```yaml
@@ -78,7 +79,8 @@ braucht es nur für die öffentliche Sammlung von jemand anderem. KAYATO liest n
 
 Aufgelegt wird genau die Pressung, die du besitzt, mit ihren Mittelbildern, Seiten und ihrer Farbe. Die Musik dazu kommt von
 Music Assistant, zugeordnet nach Künstler und Titel. Ist das nicht eindeutig, fragt KAYATO einmal und merkt sich die Antwort;
-*Album* ändert sie später. Was deine Musikdienste nicht haben, bleibt mit einem Hinweis in der Liste, lässt sich aber nicht
+*Album* ändert sie später. Im Vollbild kommen die Scans des Cover Art Archive, wenn MusicBrainz deine Pressung unter ihrer
+Nummer bei Discogs kennt; Discogs selbst gibt nur Bilder mit 600 Pixeln heraus. Was deine Musikdienste nicht haben, bleibt mit einem Hinweis in der Liste, lässt sich aber nicht
 auflegen.
 
 Die Sammlung wird alle fünf Stunden neu gelesen, oder sofort mit der Taste neben dem Hinweis. Sie liegt nur im

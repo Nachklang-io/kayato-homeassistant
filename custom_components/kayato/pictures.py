@@ -11,11 +11,13 @@ from collections import OrderedDict
 import aiohttp
 
 from . import look
-from .archive import is_archive, is_discogs
+from .archive import is_archive, is_discogs, original
 from .const import AGENT, DOMAIN
 
 MOST_BYTES = 6_000_000
 KEEP_BYTES = 24_000_000
+# a scan as it was uploaded
+MOST_SCAN = 60_000_000
 # pictures of Discogs must not be shown for longer than six hours without asking again
 FRESH = 5 * 3600
 KINDS = ("image/jpeg", "image/png", "image/webp")
@@ -27,6 +29,7 @@ class Pictures:
     def __init__(self, session: aiohttp.ClientSession) -> None:
         """Nothing yet."""
         self._session, self._salt = session, secrets.token_hex(16)
+        self._one = asyncio.Semaphore(1)
         self.given: dict[str, bytes] = {}
         self._known: OrderedDict[str, tuple[str, str]] = OrderedDict()
         self._kept: OrderedDict[tuple[str, str], tuple[float, str, bytes]] = OrderedDict()
@@ -41,7 +44,8 @@ class Pictures:
         self._known.move_to_end(key)
         while len(self._known) > 20000:
             self._known.popitem(last=False)
-        return f"/api/{DOMAIN}/cover/{key}"
+        # the cards see by the ending that it can be had larger, with ?full
+        return f"/api/{DOMAIN}/cover/{key}{'' if form or not original(url) else '#full'}"
 
     def give(self, data: bytes) -> str:
         """The address of a PNG that did not come from anywhere."""
@@ -68,7 +72,9 @@ class Pictures:
         return await asyncio.shield(job)
 
     async def _make(self, url: str, form: str) -> tuple[str, bytes] | None:
-        if form:
+        if form == "full":
+            done = await self._scan(url)
+        elif form:
             raw = await self.get(url)
             if not raw:
                 return None
@@ -86,11 +92,23 @@ class Pictures:
                 self._kept.popitem(last=False)
         return done
 
-    async def _fetch(self, url: str) -> tuple[str, bytes] | None:
+    async def _scan(self, url: str) -> tuple[str, bytes] | None:
+        """The scan itself, in a size that a tablet can still hold. One after the other: such a picture is large while it is open."""
+        if not (at := original(url)):
+            return await self.get(url)
+        async with self._one:
+            if not (raw := await self._fetch(at, MOST_SCAN, 90)):
+                return None
+            try:
+                return "image/jpeg", await asyncio.to_thread(look.large, raw[1])
+            except (OSError, ValueError, look.Image.DecompressionBombError):
+                return None
+
+    async def _fetch(self, url: str, most: int = MOST_BYTES, secs: float = 25) -> tuple[str, bytes] | None:
         headers = {"User-Agent": AGENT} if is_archive(url) or is_discogs(url) else {}
         for turn in range(3):
             try:
-                async with asyncio.timeout(25), self._session.get(url, headers=headers) as r:
+                async with asyncio.timeout(secs), self._session.get(url, headers=headers) as r:
                     if r.status in (429, 503) and turn < 2:
                         await asyncio.sleep(1.5 * (turn + 1))
                         continue
@@ -99,7 +117,7 @@ class Pictures:
                     body = bytearray()
                     async for part in r.content.iter_chunked(65536):
                         body += part
-                        if len(body) > MOST_BYTES:
+                        if len(body) > most:
                             return None
                     return r.content_type, bytes(body)
             except (aiohttp.ClientError, TimeoutError):

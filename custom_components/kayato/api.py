@@ -203,11 +203,11 @@ async def titles(hass: HomeAssistant, connection: websocket_api.ActiveConnection
     connection.send_result(msg["id"], await _kayato(hass).titles(msg["uri"]))
 
 
-@websocket_api.websocket_command({vol.Required("type"): "kayato/pages", vol.Required("release"): vol.All(str, vol.Length(max=20))})
+@websocket_api.websocket_command({vol.Required("type"): "kayato/pages", vol.Required("release"): vol.All(str, vol.Length(max=20)), vol.Optional("scans", default=False): bool})
 @websocket_api.async_response
 async def pages(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """All pictures of a record of the collection."""
-    connection.send_result(msg["id"], await _kayato(hass).pages(msg["release"]))
+    connection.send_result(msg["id"], await _kayato(hass).pages(msg["release"], msg["scans"]))
 
 
 @websocket_api.websocket_command({vol.Required("type"): "kayato/favorites"})
@@ -267,6 +267,8 @@ class CoverView(HomeAssistantView):
             return web.Response(body=pictures.given[key], content_type="image/png", headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
         if not (known := pictures.known(key)):
             return web.Response(status=HTTPStatus.NOT_FOUND)
+        if "full" in request.query and not known[1]:
+            known = known[0], "full"
         if not (got := await pictures.get(*known)):
             return web.Response(status=HTTPStatus.BAD_GATEWAY)
         # pictures of Discogs must not be kept for longer than six hours

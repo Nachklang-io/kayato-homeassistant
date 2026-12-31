@@ -58,7 +58,7 @@ year, and the letters below jump to a place.
 Every view works with every design. Leaf by swiping, with the wheel or with the arrow keys. A tap on the front sleeve turns it
 over, in the album flow to its titles; a **double tap** goes to the next view. List, order, view and design are remembered in
 each browser. The key at the top right shows the front sleeve on the **whole screen**: swipe through its front, back and
-further pictures, two fingers or a double tap bring it nearer. Escape or the same key brings the dashboard back.
+further pictures, two fingers or a double tap bring it nearer. What the Cover Art Archive has comes there as it was scanned. Escape or the same key brings the dashboard back.
 
 ```yaml
 type: custom:kayato-covers-card
@@ -77,7 +77,8 @@ collection. KAYATO only reads; new records are added at Discogs.
 
 A record is put on in exactly the pressing that you own, with its labels, sides and colour. Its music comes from Music
 Assistant, matched by artist and title. If that is not certain KAYATO asks once and remembers your answer; *Album* changes it
-later. What your music services do not have stays in the list with a note, but cannot be put on.
+later. In full screen the scans of the Cover Art Archive are taken where MusicBrainz knows your pressing by its number at
+Discogs; Discogs itself gives pictures of 600 pixels only. What your music services do not have stays in the list with a note, but cannot be put on.
 
 The collection is read again every five hours, or at once with the key beside the notice. It is kept in memory only: Discogs
 does not allow showing data older than six hours. Prices, condition and the wantlist are not read.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0
+
+- In full screen covers are shown as they were scanned, as far as the Cover Art Archive has them: with up to 3600 pixels small print can be read.
+- My records: where MusicBrainz knows your pressing by its number at Discogs, these scans are taken instead of Discogs' pictures of 600 pixels.
+
 ## 0.8.0
 
 - The four designs look like photographs: crates, shelf and rooms are now pictures from a light simulation, and the sleeves stand in their light, with the shadows and reflections that belong to it.

@@ -117,7 +117,7 @@ export class Stand extends Card<Config> {
     this.sizer = new ResizeObserver(() => this.fit());
     this.sizer.observe(scene);
     this.words = el('div', { class: 'caption' });
-    this.wide = click(el('button', { class: 'gear fill', title: this.t('look'), 'aria-label': this.t('look') }, icon('wide')), () => { const s = front(); if (s) { windows.sleeve(s, Math.max(0, this.page)); void this.whole(s); } });
+    this.wide = click(el('button', { class: 'gear fill', title: this.t('look'), 'aria-label': this.t('look') }, icon('wide')), () => { const s = front(); if (s) { windows.sleeve(s, Math.max(0, this.page)); void this.whole(s).then(() => this.whole(s, true)); } });
     this.wide.hidden = true;
     this.tabs = el('div', { class: 'tabs', role: 'tablist' });
     this.field = el('input', { type: 'search', autocomplete: 'off', placeholder: this.t('find_here'), 'aria-label': this.t('find_here') });
@@ -199,7 +199,7 @@ export class Stand extends Card<Config> {
     const newest = this.all[0]?.uri, fresh = list === 'played' && this.ready && !!newest && got[0]?.uri !== newest;
     this.all = got;
     // a list that was read anew knows only the fronts again
-    for (const s of got) if (s.id && s.pages.length < 2) this.known.delete(s.id);
+    for (const s of got) if (s.id && s.pages.length < 2) { this.known.delete(s.id); this.known.delete(`${s.id} scans`); }
     this.ready = true;
     this.arrange(fresh ? got[0].uri : undefined);
   }
@@ -448,23 +448,22 @@ export class Stand extends Card<Config> {
       b.card.animate([{ transform: 'rotateY(-90deg)' }, { transform: 'rotateY(0deg)' }], { duration: 230, easing: 'ease-out' });
     }, () => undefined);
   }
-  /// The list of the collection knows only the fronts: the other pictures of a record come when it is looked at.
-  private whole(s: Sleeve): Promise<void> {
+  /// The list of the collection knows only the fronts: the other pictures of a record come when it is looked at, the large
+  /// scans when it fills the screen.
+  private whole(s: Sleeve, scans = false): Promise<void> {
     if (!s.id || !this.link) return Promise.resolve();
-    let job = this.known.get(s.id);
-    if (!job) {
-      const id = s.id;
-      job = this.link.pages(id).then((pages) => {
-        // the list may have come anew meanwhile
-        const now = this.all.find((x) => x.id === id), b = now && this.there.get(now.uri);
-        if (!now || pages.length < 2) return;
-        now.pages = pages;
-        if (b) b.json = JSON.stringify(now);
-        if (this.row[Math.round(this.to)] === now) this.tell();
-        this.windows?.look.renew(now);
-      }, () => { this.known.delete(id); });
-      this.known.set(id, job);
-    }
+    const id = s.id, key = scans ? `${id} scans` : id, have = this.known.get(key);
+    if (have) return have;
+    const job = this.link.pages(id, scans).then((pages) => {
+      // the list may have come anew meanwhile
+      const now = this.all.find((x) => x.id === id), b = now && this.there.get(now.uri);
+      if (!now || !pages.length || pages.join() === now.pages.join()) return;
+      now.pages = pages;
+      if (b) b.json = JSON.stringify(now);
+      if (this.row[Math.round(this.to)] === now) this.tell();
+      this.windows?.look.renew(now);
+    }, () => { this.known.delete(key); });
+    this.known.set(key, job);
     return job;
   }
   private async titles(s: Sleeve, b: Body): Promise<void> {

@@ -1,10 +1,14 @@
 """The user's records at Discogs, with answers in the shape of Discogs' own."""
 
 import asyncio
+import io
 import time
+
+from PIL import Image
 
 from custom_components.kayato import archive as ar
 from custom_components.kayato import collection as co
+from custom_components.kayato import look, pictures
 from custom_components.kayato.finder import Barred, Finder, Gone
 
 from . import fake
@@ -28,6 +32,10 @@ class Source:
     async def seen(self, id_):
         self.opened.append(id_)
         return ["large-front", "back", "inside"]
+
+    async def scans(self, id_):
+        self.opened.append(f"scans {id_}")
+        return (["scan-front", "scan-back"], True) if id_ == "1" else ([], False)
 
     async def owned(self, _user, part=None):
         self.times += 1
@@ -208,3 +216,47 @@ def test_a_release_shows_its_primary_picture_first():
         assert await Finder(Session(), None, lambda: "key").seen("502") == [f"{fake.IMG}/502-{k}.jpg?{i}" for i, k in enumerate(["front", "back", "label", "label"])]
         assert await Finder(Session(), None, lambda: "key").seen("../x") == []
     asyncio.run(run())
+
+
+def test_scans_come_before_the_pictures_of_discogs():
+    async def run():
+        c = make([ar.Owned("1", "A", "B", 1970, "front"), owned("2")])
+        await read(c)
+        assert await c.scans("1") == ["scan-front", "scan-back", "inside"] == await c.scans("1") == await c.open("1")
+        assert await c.scans("2") == ["large-front", "back", "inside"] == await c.scans("2")
+        assert c._finder.opened == ["1", "scans 1", "2", "scans 2"]
+    asyncio.run(run())
+
+
+def test_the_pressing_is_found_in_musicbrainz_by_its_number(monkeypatch):
+    async def run():
+        async def quick(_):
+            pass
+        monkeypatch.setattr("custom_components.kayato.finder.asyncio.sleep", quick)
+        f = Finder(Session(), None, lambda: "key")
+        found, back = await f.scans("502")
+        at = f"{fake.CAA}/release/{fake.LP}"
+        assert back and found[:2] == [f"{at}/front-1200.jpg", f"{at}/back-1200.jpg"] and len(found) == 5
+        assert ar.original(found[0]) == f"{at}/front" and ar.original(f"{fake.IMG}/502-1200.jpg") == ar.original(f"{at}/front.jpg") == ""
+        assert await f.scans("10003") == await f.scans("../x") == ([], False)
+    asyncio.run(run())
+
+
+def test_a_scan_is_made_small_enough_for_a_tablet():
+    def jpeg(n, form="JPEG"):
+        out = io.BytesIO()
+        Image.new("RGB", (n, n // 2), "#336699").save(out, form)
+        return out.getvalue()
+
+    small = jpeg(3000)
+    assert look.large(small) is small
+    for data in (jpeg(9000), jpeg(4000, "PNG")):
+        img = Image.open(io.BytesIO(look.large(data)))
+        assert img.format == "JPEG" and img.size == (3600, 1800)
+
+
+def test_the_cards_see_where_there_is_a_scan():
+    p = pictures.Pictures(None)
+    at = f"{fake.CAA}/release/x/1-1200.jpg"
+    assert p.path(at).endswith("#full") and p.known(p.path(at).split("/")[-1].removesuffix("#full")) == (at, "")
+    assert "#" not in p.path(at, "small") + p.path(f"{fake.IMG}/1.jpg")

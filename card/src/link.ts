@@ -70,7 +70,7 @@ export class Link {
   favor(uri: string, on: boolean): void { this.do('favorite', { uri, on }); }
   players(): Promise<Player[]> { return this.hass.connection.sendMessagePromise({ type: 'kayato/players' }); }
   stand(list: List): Promise<Sleeve[]> { return this.hass.connection.sendMessagePromise({ type: 'kayato/stand', list }); }
-  pages(id: string): Promise<string[]> { return this.hass.connection.sendMessagePromise({ type: 'kayato/pages', release: id }); }
+  pages(id: string, scans = false): Promise<string[]> { return this.hass.connection.sendMessagePromise({ type: 'kayato/pages', release: id, scans }); }
   titles(uri: string): Promise<Title[]> { return this.hass.connection.sendMessagePromise({ type: 'kayato/titles', uri }); }
   /// Puts a record of the collection on. When it is not sure which album it is, what was found comes back.
   lay(id: string): Promise<{ ask?: Album[] }> { return this.hass.connection.sendMessagePromise({ type: 'kayato/lay', release: id }); }

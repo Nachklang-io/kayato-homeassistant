@@ -103,6 +103,8 @@ def answer(url, titles=lambda i: f"Track {i}"):
     u = urlsplit(url)
     path, q = u.path, {k: v[0] for k, v in parse_qs(u.query).items()}
     if u.netloc == "musicbrainz.org":
+        if path == "/ws/2/url":
+            return {"relations": [{"type": "discogs", "release": {"id": LP}}]} if q["resource"] == "https://www.discogs.com/release/502" else None
         if path == "/ws/2/release-group" and "query" in q:
             return {"release-groups": [{"id": GROUP, "title": NAME, "primary-type": "Album", "artist-credit": [{"name": ARTIST}]}]}
         if path == "/ws/2/release-group":
@@ -123,6 +125,8 @@ def answer(url, titles=lambda i: f"Track {i}"):
         if path in (f"/release/{TWIN}/", f"/release/{CD}/"):
             return {"images": [pic("front", "Front")]}
         for name, kind in (("front", "front"), ("back", "back"), ("labelA", "label"), ("labelB", "label"), ("inner", "back")):
+            if path.endswith(f"/{name}"):  # the scan itself
+                return picture(kind, {"labelA": "A", "labelB": "B", "inner": "inside"}.get(name, ""), 2400)
             if f"/{name}-" in path:
                 return picture(kind, {"labelA": "A", "labelB": "B", "inner": "inside"}.get(name, ""), 250 if path.endswith("250") else 600)
     if u.netloc == "api.discogs.com":

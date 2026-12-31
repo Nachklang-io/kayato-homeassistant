@@ -246,10 +246,11 @@ class Kayato:
     def _paths(self, pics: list[str]) -> list[str]:
         return [p for x in pics if (p := self.pictures.path(x))]
 
-    async def pages(self, id_: str) -> list[str]:
-        """All pictures of a record of the collection."""
+    async def pages(self, id_: str, scans: bool = False) -> list[str]:
+        """All pictures of a record of the collection, with `scans` the large ones of the archive where there are any."""
+        of = self.collection.scans if scans and self.entry.options.get(CONF_ARCHIVES, True) else self.collection.open
         try:
-            return self._paths(await self.collection.open(id_))
+            return self._paths(await of(id_))
         except (LookupError, Gone, Barred):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="not_found") from None
 
