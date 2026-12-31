@@ -51,6 +51,8 @@ export class Turntable {
     this.root.addEventListener('pointermove', (e) => this.move(e));
     this.root.addEventListener('pointerup', (e) => this.up(e));
     this.root.addEventListener('pointercancel', () => this.cancel());
+    // a touch is done with when the finger lifts: the click that browsers send after it would hit the dialog it has just opened
+    this.root.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     // the page scrolls over the turntable, but not while a finger holds the arm
     this.root.addEventListener('touchstart', (e) => { if (e.touches.length === 1 && this.near(...this.point(e.touches[0]))) e.preventDefault(); }, { passive: false });
   }

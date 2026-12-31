@@ -11,6 +11,9 @@ export class Windows {
   readonly look: Look;
   names = new Map<string, string>();
   private asked = 0;
+  /// When the dialog was opened, and where in it a finger or the mouse was last pressed.
+  private opened = 0;
+  private pressed: EventTarget | null = null;
   /// What was looked at last when choosing.
   private hearts = false;
   private kind: Kind = 'album';
@@ -21,7 +24,10 @@ export class Windows {
   constructor(private readonly link: Link, private readonly t: (w: Word) => string, private readonly say: (text: string) => void, private readonly known: () => void) {
     this.look = new Look(t);
     this.dialog.addEventListener('close', () => this.end());
-    this.dialog.addEventListener('click', (e) => { if (e.target === this.dialog) this.dialog.close(); });
+    this.dialog.addEventListener('pointerdown', (e) => { this.pressed = e.target; }, true);
+    // a click whose press came before the dialog belongs to what opened it
+    this.dialog.addEventListener('click', (e) => { if (e.detail && !this.pressed && performance.now() - this.opened < 700) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    this.dialog.addEventListener('click', (e) => { if (e.target === this.dialog && this.pressed === this.dialog) this.dialog.close(); });
     void this.players();
   }
   close(): void { this.end(); this.look.close(); if (this.dialog.open) this.dialog.close(); }
@@ -33,7 +39,7 @@ export class Windows {
   private show(title: string, ...kids: Kids): void {
     const shut = click(el('button', { class: 'shut', 'aria-label': this.t('close') }, '✕'), () => this.dialog.close());
     this.dialog.replaceChildren(el('header', {}, el('h2', {}, title), shut), ...kids.filter((k): k is Node | string => !!k));
-    if (!this.dialog.open) this.dialog.showModal();
+    if (!this.dialog.open) { this.pressed = null; this.opened = performance.now(); this.dialog.showModal(); }
   }
   private async players(): Promise<{ id: string; name: string; there: boolean }[] | null> {
     const all = await this.link.players().catch(() => null);

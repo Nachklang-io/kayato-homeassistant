@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.2
+
+- Touching the turntable opens its dialogs and leaves them open: the same touch no longer hits them again.
+
 ## 0.5.1
 
 - The print on the turntable is right after an update: browsers kept the old one, with YT SEARCH where FAVORITES is.
