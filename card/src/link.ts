@@ -36,11 +36,13 @@ export class Link {
   private closed = false;
   constructor(readonly hass: Hass, private readonly news: (s: State) => void, private readonly failed: (why: string) => void) {
     hass.connection.subscribeMessage<State>((s) => {
+      // what was under way when the card was put away finds nobody
+      if (this.closed) return;
       // the message that was quickest shows best how far the two clocks are apart
       this.ahead = [...this.ahead.slice(-19), s.now - Date.now() / 1000];
       this.state = s;
       news(s);
-    }, { type: 'kayato/subscribe' }).then((stop) => { if (this.closed) void stop(); else this.stop = stop; }, () => failed(''));
+    }, { type: 'kayato/subscribe' }).then((stop) => { if (this.closed) void stop(); else this.stop = stop; }, () => { if (!this.closed) failed(''); });
   }
   /// The time in Home Assistant, in seconds.
   now(): number { return Date.now() / 1000 + (this.ahead.length ? Math.max(...this.ahead) : 0); }

@@ -3,6 +3,7 @@
 ## 0.5.2
 
 - Touching the turntable opens its dialogs and leaves them open: the same touch no longer hits them again.
+- No more error in the log when a card is left while news is on its way.
 
 ## 0.5.1
 
