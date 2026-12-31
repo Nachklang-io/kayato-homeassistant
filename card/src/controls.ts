@@ -1,5 +1,5 @@
 /// <kayato-control-card>: everything that a hand can do at the turntable, as large keys for a dashboard.
-import { Card, FILES } from './base';
+import { Card, file } from './base';
 import { LETTERS, calm, click, clock, el, heart, icon, slider } from './dom';
 import { sample } from './ink';
 import type { Link, State } from './link';
@@ -76,7 +76,7 @@ export class Controls extends Card<Config> {
   }
   protected show(s: State): void {
     const p = this.parts, r = s.record, cut = s.phase === 'play' || s.phase === 'lead' ? s.groove?.cuts[s.cut] : null, on = (id: string, x: boolean): void => { p[id]?.classList.toggle('on', x); if (id !== 'back') p[id]?.setAttribute('aria-pressed', String(x)); };
-    const started = s.phase === 'lead' || s.phase === 'play' || s.phase === 'hand' || (s.motor && s.phase === 'rest'), src = s.logo ?? `${FILES}/badge.png`;
+    const started = s.phase === 'lead' || s.phase === 'play' || s.phase === 'hand' || (s.motor && s.phase === 'rest'), src = s.logo ?? file('badge.png');
     if (p.logo.getAttribute('src') !== src) p.logo.setAttribute('src', src);
     p.title.textContent = cut?.title ?? r?.name ?? this.t('no_record');
     p.who.textContent = r ? (cut ? `${r.artist} · ${r.name}` : r.artist) : this.t('choose');

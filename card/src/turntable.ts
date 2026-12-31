@@ -41,7 +41,7 @@ export class Turntable {
   private readonly view = new IntersectionObserver((e) => { this.seen = e[e.length - 1].isIntersecting; if (this.seen) this.wake(); });
   private readonly shown = (): void => { this.last = 0; this.wake(); };
 
-  constructor(private readonly link: Link, private readonly files: string, private readonly quality: Quality, private readonly tell: { menu(): void; favorites(): void; no_webgl(why: string): void }) {
+  constructor(private readonly link: Link, private readonly file: (name: string) => string, private readonly quality: Quality, private readonly tell: { menu(): void; favorites(): void; no_webgl(why: string): void }) {
     this.root.className = 'deck';
     this.coarse = quality === 'low';
     this.size.observe(this.root);
@@ -144,7 +144,7 @@ export class Turntable {
   private async sign(logo: string | null): Promise<void> {
     if (!this.stage || logo === this.logo) return;
     this.logo = logo;
-    const [strip, badge] = await Promise.all([bitmap(`${this.files}/strip.png`), bitmap(logo ?? `${this.files}/badge.png`)].map((x) => x.catch(() => null)));
+    const [strip, badge] = await Promise.all([bitmap(this.file('strip.png')), bitmap(logo ?? this.file('badge.png'))].map((x) => x.catch(() => null)));
     if (this.logo !== logo || !this.stage) return;
     if (strip) this.stage.picture('strip', logo && badge ? on_strip(strip, badge) : strip);
     if (badge) this.stage.picture('badge', logo ? on_badge(badge) : badge);
@@ -168,7 +168,7 @@ export class Turntable {
       this.tell.no_webgl(e instanceof Error ? e.message : String(e));
       return false;
     }
-    void bitmap(`${this.files}/sticker.png`).then((b) => { this.stage?.picture('sticker', b); this.wake(); }, () => undefined);
+    void bitmap(this.file('sticker.png')).then((b) => { this.stage?.picture('sticker', b); this.wake(); }, () => undefined);
     this.logo = undefined;
     void this.sign(this.was?.logo ?? null);
     this.fit();

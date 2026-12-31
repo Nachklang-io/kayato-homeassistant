@@ -1,5 +1,5 @@
 /// <kayato-covers-card>: the sleeves in a record stand, to be flipped through; a double click makes a carousel of them.
-import { Card, FILES } from './base';
+import { Card, file } from './base';
 import { click, el, heart, icon } from './dom';
 import { kind_of, type Link, type Sleeve, type State } from './link';
 import type { Windows } from './windows';
@@ -91,7 +91,7 @@ export class Stand extends Card<Config> {
     this.frame = 0;
   }
   protected show(s: State): void {
-    const logo = this.scene.querySelector('.logo')!, src = s.logo ?? `${FILES}/badge.png`;
+    const logo = this.scene.querySelector('.logo')!, src = s.logo ?? file('badge.png');
     if (logo.getAttribute('src') !== src) logo.setAttribute('src', src);
     const count = `${s.shelf} ${s.favorites}`, first = !this.count;
     if (count === this.count) return;

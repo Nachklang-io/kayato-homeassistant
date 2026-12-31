@@ -3,6 +3,9 @@
 import { click, el, icon } from './dom';
 import type { Word } from './words';
 
+/// iPad and iPhone lay a key of their own over what fills the screen, and take strokes and pinches there for themselves.
+const APPLE = navigator.maxTouchPoints > 1 && /apple/i.test(navigator.vendor);
+
 export class Full {
   private static readonly open: Full[] = [];
   /// The key that begins and ends it.
@@ -18,8 +21,9 @@ export class Full {
     this.set('');
   };
 
-  /// `changed` is told when it begins and ends; `room` is what keeps its place in the page.
-  constructor(readonly root: HTMLElement, private readonly t: (w: Word) => string, private readonly changed: (on: boolean) => void, private readonly room: () => HTMLElement | null = () => null) {
+  /// `changed` is told when it begins and ends; `room` is what keeps its place in the page; `touched`: it needs all
+  /// strokes for itself.
+  constructor(readonly root: HTMLElement, private readonly t: (w: Word) => string, private readonly changed: (on: boolean) => void, private readonly room: () => HTMLElement | null = () => null, private readonly touched = false) {
     this.name();
     document.addEventListener('fullscreenchange', this.left);
     document.addEventListener('keydown', this.typed);
@@ -36,7 +40,7 @@ export class Full {
     // the page behind must not jump while the element is away
     this.held = this.room();
     if (this.held) this.held.style.minHeight = `${this.held.offsetHeight}px`;
-    if (document.fullscreenEnabled && !document.fullscreenElement) {
+    if (!(APPLE && this.touched) && document.fullscreenEnabled && !document.fullscreenElement) {
       try { await this.root.requestFullscreen({ navigationUI: 'hide' }); this.set('screen'); return; } catch { /* then over the page */ }
     }
     if (this.root.isConnected) this.set('page');
@@ -70,6 +74,7 @@ export class Full {
   private name(): void {
     const name = this.t(this.how ? 'small' : 'full');
     this.key.replaceChildren(icon(this.how ? 'close' : 'wide'));
+    this.key.hidden = APPLE && this.how === 'screen';
     this.key.title = name;
     this.key.setAttribute('aria-label', name);
   }

@@ -1,5 +1,5 @@
 /// The cards of KAYATO: the turntable, its controls, and the record stand.
-import { FILES, Card, RELEASE } from './base';
+import { file, Card, RELEASE } from './base';
 import { Controls } from './controls';
 import { calm, click, el, heart, icon, slider } from './dom';
 import type { Link, State } from './link';
@@ -34,7 +34,7 @@ class Deck extends Card<Config> {
   getCardSize(): number { return 11; }
 
   protected open(link: Link, windows: Windows): HTMLElement {
-    this.deck = new Turntable(link, FILES, this.config.quality ?? 'auto', {
+    this.deck = new Turntable(link, file, this.config.quality ?? 'auto', {
       menu: () => windows.menu(),
       favorites: () => windows.choose(true),
       no_webgl: (why) => { this.deck!.root.replaceChildren(el('p', { class: 'sorry' }, `${this.t('no_webgl')} (${why})`)); },

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+- The print on the turntable is right after an update: browsers kept the old one, with YT SEARCH where FAVORITES is.
+- A sleeve on the whole screen can be made larger and smaller with two fingers.
+- On iPad and iPhone the turntable's full screen has one closing key, that of the system.
+
 ## 0.5.0
 
 - One sleeve on the whole screen: a stroke to the side brings its front, back and further pictures, a double tap brings it nearer. It takes the place of the record stand's full screen.

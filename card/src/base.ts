@@ -7,13 +7,15 @@ import STYLE from './card.css';
 
 declare const VERSION: string;
 export const RELEASE = VERSION;
-export const FILES = new URL('.', import.meta.url).pathname.replace(/\/$/, '');
+const FILES = new URL('.', import.meta.url).pathname.replace(/\/$/, '');
+/// A file of the card. Browsers keep these for weeks, so each version asks under an address of its own.
+export const file = (name: string): string => `${FILES}/${name}?v=${VERSION}`;
 let printed = false;
 /// The print of KAYATO's fronts. A font can only be named for the whole page.
 function print_font(): void {
   if (printed) return;
   printed = true;
-  void new FontFace('KAYATO Print', `url(${FILES}/Michroma.ttf)`).load().then((f) => document.fonts.add(f), () => undefined);
+  void new FontFace('KAYATO Print', `url(${file('Michroma.ttf')})`).load().then((f) => document.fonts.add(f), () => undefined);
 }
 
 export abstract class Card<C extends object> extends HTMLElement {
