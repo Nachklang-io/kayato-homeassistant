@@ -28,7 +28,7 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 
 .ear { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 12px; }
 .ear span { flex: 1 1 220px; }
 .main { background: var(--primary-color); color: var(--text-primary-color, #fff); padding: 8px 14px; }
-.note { position: absolute; left: 50%; bottom: 60px; transform: translateX(-50%); max-width: 90%; padding: 10px 16px; border-radius: 8px; background: rgba(20, 20, 20, .92); color: #f2ead8; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.note { position: absolute; z-index: 960; left: 50%; bottom: 60px; transform: translateX(-50%); max-width: 90%; padding: 10px 16px; border-radius: 8px; background: rgba(20, 20, 20, .92); color: #f2ead8; opacity: 0; pointer-events: none; transition: opacity .2s; }
 .note.on { opacity: 1; }
 dialog { box-sizing: border-box; width: min(760px, 100vw - 24px); height: fit-content; max-height: min(800px, 100dvh - 24px); overflow: auto; padding: 0 20px 20px; border: 0; border-radius: 14px; background: var(--ha-card-background, var(--card-background-color, #fff)); color: var(--primary-text-color); }
 dialog::backdrop { background: rgba(0, 0, 0, .55); }
@@ -172,3 +172,11 @@ a { color: var(--primary-color); }
 .flip::before { content: ''; width: 18px; height: 14px; border: 2px solid currentColor; border-radius: 2px; box-shadow: 0 -4px 0 -1px currentColor; }
 @container (max-width: 420px) { .caption { flex-wrap: wrap; } .caption > div { flex: 1 0 100%; } .caption button:not(.heart) { flex: 1; } }
 .caption .heart, .list .heart { display: grid; padding: 0; border: 0; background: none; }
+.stand { position: relative; }
+.fill { position: absolute; z-index: 950; top: 6px; right: 6px; width: 44px; height: 44px; border-radius: 50%; background: rgba(0, 0, 0, .35); }
+.stand.full { display: flex; flex-direction: column; position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0; box-sizing: border-box; padding: env(safe-area-inset-top) env(safe-area-inset-right) max(12px, env(safe-area-inset-bottom)) env(safe-area-inset-left); overscroll-behavior: contain; }
+.full .scene { flex: 1; min-height: 0; touch-action: none; }
+.full .caption, .full .tools { width: 100%; max-width: 760px; margin: 0 auto; box-sizing: border-box; }
+.full .caption b { font-size: 1.3rem; }
+.full .fill { top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); width: 48px; height: 48px; }
+.full .scene:focus-visible { outline: none; }

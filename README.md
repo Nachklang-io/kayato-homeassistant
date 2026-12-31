@@ -45,7 +45,8 @@ side of the record: tap or drag the needle to another place. `logo`, `keys` and 
 
 **KAYATO Covers** (`kayato-covers-card`) is a record stand with what was played last and your library. Flip through it by
 swiping, with the wheel or with the arrow keys. A tap on the front sleeve turns it over, a **double tap** makes a carousel of
-the stand and back. The heart below shows only the
+the stand and back. The key at the top
+right fills the whole screen with it, Escape or the same key brings the dashboard back. The heart below shows only the
 favorites. `view: stand` or `carousel` and `favorites: true` set how it begins, `library: false` leaves only records that were
 played.
 

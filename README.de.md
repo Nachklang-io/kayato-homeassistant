@@ -45,7 +45,8 @@ ist die Plattenseite: Tippe oder ziehe die Nadel an eine andere Stelle. `logo`, 
 
 **KAYATO Covers** (`kayato-covers-card`) ist ein Plattenständer mit den zuletzt gespielten Platten und deiner Bibliothek. Du
 blätterst durch Wischen, mit dem Mausrad oder den Pfeiltasten. Ein Tipp auf die vorderste Hülle dreht sie um, ein **Doppeltipp**
-macht aus dem Ständer ein Karussell und zurück. Das Herz darunter zeigt nur die Favoriten.
+macht aus dem Ständer ein Karussell und zurück. Die Taste oben rechts füllt damit den ganzen
+Bildschirm; Escape oder dieselbe Taste bringt das Dashboard zurück. Das Herz darunter zeigt nur die Favoriten.
 `view: stand` oder `carousel` und `favorites: true` legen den Anfang fest, `library: false` zeigt nur gespielte Platten.
 
 ### Favoriten

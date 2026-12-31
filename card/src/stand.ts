@@ -27,6 +27,12 @@ export class Stand extends Card<Config> {
   private there = new Map<number, HTMLElement>();
   private scene = el('div', { class: 'scene' });
   private words = el('div');
+  private root = el('div');
+  /// How it fills the screen: by the browser, or, where that is not allowed (iPhone, the app), laid over the page.
+  private full: '' | 'screen' | 'page' = '';
+  private switches = el('button');
+  private readonly left = (): void => { if (this.full === 'screen' && this.shadowRoot!.fullscreenElement !== this.root) this.filled(''); };
+  private readonly key = (e: KeyboardEvent): void => { if (e.key === 'Escape' && this.full === 'page' && !this.windows?.dialog.open) this.filled(''); };
   private sizer: ResizeObserver | null = null;
   private frame = 0;
   private last = 0;
@@ -75,10 +81,52 @@ export class Stand extends Card<Config> {
     this.sizer = new ResizeObserver(() => this.fit());
     this.sizer.observe(scene);
     this.words = el('div', { class: 'caption' });
-    return el('div', { class: 'stand' }, scene, this.words, el('div', { class: 'tools' },
+    this.full = '';
+    this.switches = click(el('button', { class: 'gear fill' }), () => void this.fill());
+    this.name_switch();
+    document.addEventListener('fullscreenchange', this.left);
+    document.addEventListener('keydown', this.key);
+    this.root = el('div', { class: 'stand' }, scene, this.switches, this.words, el('div', { class: 'tools' },
       click(el('button', { class: 'gear flip', title: this.t('view'), 'aria-label': this.t('view') }), () => this.other()), el('input', { type: 'range', min: '0', max: '0', step: '1', 'aria-label': this.t('leaf_through') }), only, click(el('button', { class: 'gear', title: this.t('choose'), 'aria-label': this.t('choose') }, icon('search')), () => windows.choose(false))));
+    return this.root;
+  }
+  // -- the whole screen ---------------------------------------------------------------------------------------------
+
+  private async fill(): Promise<void> {
+    if (this.full === 'screen') { await document.exitFullscreen().catch(() => undefined); this.filled(''); return; }
+    if (this.full) { this.filled(''); return; }
+    // the page behind must not jump while the stand is away
+    const card = this.root.parentElement!;
+    card.style.minHeight = `${card.offsetHeight}px`;
+    if (document.fullscreenEnabled && !document.fullscreenElement) {
+      try { await this.root.requestFullscreen({ navigationUI: 'hide' }); this.filled('screen'); return; } catch { /* then over the page */ }
+    }
+    this.filled('page');
+  }
+  private filled(how: '' | 'screen' | 'page'): void {
+    if (how === this.full) return;
+    const card = this.root.parentElement!, was = this.full;
+    this.full = how;
+    if (how === 'page') { this.root.setAttribute('popover', 'manual'); this.root.showPopover(); } else if (was === 'page') { this.root.hidePopover(); this.root.removeAttribute('popover'); }
+    this.root.classList.toggle('full', !!how);
+    // what it says must be seen above it
+    (how ? this.root : card).append(this.note);
+    this.name_switch();
+    this.fit();
+    if (!how) card.style.minHeight = '';
+    this.scene.focus({ preventScroll: true });
+  }
+  private name_switch(): void {
+    const name = this.t(this.full ? 'small' : 'full');
+    this.switches.replaceChildren(icon(this.full ? 'close' : 'wide'));
+    this.switches.title = name;
+    this.switches.setAttribute('aria-label', name);
   }
   protected override shut(): void {
+    document.removeEventListener('fullscreenchange', this.left);
+    document.removeEventListener('keydown', this.key);
+    if (this.full === 'screen') void document.exitFullscreen().catch(() => undefined);
+    this.full = '';
     this.sizer?.disconnect();
     cancelAnimationFrame(this.frame);
     clearTimeout(this.wait);
@@ -118,9 +166,10 @@ export class Stand extends Card<Config> {
   private fit(): void {
     const w = this.scene.clientWidth;
     if (!w) return;
-    this.size = Math.min(w * 0.66, 420) * (this.view === 'stand' ? 1 : 0.86);
+    // on the whole screen the height counts as well, and there is room for larger ones
+    this.scene.style.height = this.full ? '' : `${Math.min(w * 0.66, 420) * 1.5}px`;
+    this.size = (this.full ? Math.min(w * 0.66, this.scene.clientHeight / 1.5) : Math.min(w * 0.66, 420)) * (this.view === 'stand' ? 1 : 0.86);
     this.scene.style.setProperty('--s', `${this.size}px`);
-    this.scene.style.height = `${Math.min(w * 0.66, 420) * 1.5}px`;
     this.scene.classList.toggle('carousel', this.view === 'carousel');
     this.wake();
   }
