@@ -3,8 +3,10 @@ import { FILES, Card, RELEASE } from './base';
 import { Controls } from './controls';
 import { calm, click, el, heart, icon, slider } from './dom';
 import type { Link, State } from './link';
+import { Full } from './full';
 import { Stand } from './stand';
 import { Turntable, type Quality } from './turntable';
+import { ACROSS, MOST } from './view';
 import type { Windows } from './windows';
 import type { Word } from './words';
 
@@ -17,6 +19,8 @@ class Deck extends Card<Config> {
   private figures = el('div', { class: 'figures' });
   private level = slider('', () => undefined, () => undefined);
   private tick = 0;
+  private full: Full | null = null;
+  private readonly sizer = new ResizeObserver(() => this.fit());
   private mark: ReturnType<typeof heart> | null = null;
 
   static getStubConfig(): object { return {}; }
@@ -43,9 +47,30 @@ class Deck extends Card<Config> {
     this.figures = el('div', { class: 'figures' });
     this.figures.hidden = !this.config.figures;
     this.tick = window.setInterval(() => this.numbers(), 500);
-    return el('div', { class: 'stack' }, this.deck.root, this.bar, this.figures);
+    const stack = el('div', { class: 'stack' }, this.deck.root, this.bar, this.figures);
+    this.full = new Full(stack, (w) => this.t(w), (on) => {
+      // what it says must be seen above it
+      (on ? stack : stack.parentElement!).append(this.note);
+      this.place_key();
+      this.fit();
+    }, () => stack.parentElement);
+    this.place_key();
+    for (const e of [stack, this.bar, this.figures]) this.sizer.observe(e);
+    return stack;
   }
-  protected override shut(): void { clearInterval(this.tick); this.deck?.close(); this.deck = null; }
+  /// The key stands beside the others; over the turntable only where there is no bar, and on the whole screen.
+  private place_key(): void { const f = this.full!; (f.on || this.bar.hidden ? f.root : this.bar).append(f.key); }
+  /// On the whole screen the turntable is as large as its height and what stands below it allow.
+  private fit(): void {
+    const deck = this.deck?.root, full = this.full;
+    if (!deck || !full) return;
+    if (!full.on) { deck.style.width = ''; return; }
+    const css = getComputedStyle(full.root), inside = (a: string, b: string): number => parseFloat(css.getPropertyValue(a)) + parseFloat(css.getPropertyValue(b));
+    const below = [this.bar, this.figures].reduce((h, e) => h + (e.hidden ? 0 : e.offsetHeight + parseFloat(getComputedStyle(e).marginTop)), 0);
+    const w = full.root.clientWidth - inside('padding-left', 'padding-right'), h = full.root.clientHeight - inside('padding-top', 'padding-bottom') - below;
+    deck.style.width = `${Math.floor(Math.min(w, Math.max(160, (h * ACROSS) / MOST)))}px`;
+  }
+  protected override shut(): void { this.sizer.disconnect(); this.full?.close(); this.full = null; clearInterval(this.tick); this.deck?.close(); this.deck = null; }
   protected show(s: State): void {
     this.deck?.follow(s);
     this.line(s);
@@ -58,10 +83,11 @@ class Deck extends Card<Config> {
     this.level.follow(Math.round(s.volume * 100), Math.round(s.limit * 100));
     const w = this.windows!;
     // the slider stays the same element, or a finger would lose it
-    if (!this.bar.firstChild) {
+    if (!this.bar.querySelector('.what')) {
       this.mark = w.heart((on) => { const r = this.link?.state?.record; if (r) this.link!.favor(r.uri, on); });
       this.bar.append(click(el('button', { class: 'what' }), () => w.menu()), this.mark.root, click(el('button', { class: 'where' }), () => void w.speakers()), el('label', { class: 'level' }, icon('speaker'), this.level.root),
         click(el('button', { class: 'dim' }, this.t('figures')), () => { this.figures.hidden = !this.figures.hidden; this.numbers(); }), click(el('button', { class: 'gear', 'aria-label': this.t('settings'), title: this.t('settings') }, icon('gear')), () => w.settings()));
+      this.place_key();
     }
     this.mark!.root.hidden = !s.record;
     this.mark!.set(!!s.record?.favorite);

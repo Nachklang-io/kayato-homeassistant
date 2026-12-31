@@ -34,6 +34,7 @@ Alle, die das Dashboard öffnen, sehen auf jeder Karte dieselbe Platte, dieselbe
 
 | Wo | Was geschieht |
 |---|---|
+| Vollbild-Taste darunter | der Plattenspieler füllt den Bildschirm, am Handy am besten quer; ohne die Leiste sitzt die Taste oben rechts |
 | Plattenteller | Platte auswählen; liegt eine auf: Titel, umdrehen, abnehmen, Pressung, Vinylfarbe |
 | Tonarm | am Kopf nehmen und irgendwo absenken, am Anfang eines Titels rastet er ein |
 | PLAY/STOP, ARM ELEVATION, SPEED | funktionieren wie am echten Gerät |
@@ -45,8 +46,9 @@ ist die Plattenseite: Tippe oder ziehe die Nadel an eine andere Stelle. `logo`, 
 
 **KAYATO Covers** (`kayato-covers-card`) ist ein Plattenständer mit den zuletzt gespielten Platten und deiner Bibliothek. Du
 blätterst durch Wischen, mit dem Mausrad oder den Pfeiltasten. Ein Tipp auf die vorderste Hülle dreht sie um, ein **Doppeltipp**
-macht aus dem Ständer ein Karussell und zurück. Die Taste oben rechts füllt damit den ganzen
-Bildschirm; Escape oder dieselbe Taste bringt das Dashboard zurück. Das Herz darunter zeigt nur die Favoriten.
+macht aus dem Ständer ein Karussell und zurück. Die Taste oben rechts zeigt die vorderste
+Hülle im **Vollbild**: Wischen schaltet durch Vorderseite, Rückseite und weitere Bilder, ein Doppeltipp holt sie näher heran.
+Escape oder dieselbe Taste bringt das Dashboard zurück. Das Herz darunter zeigt nur die Favoriten.
 `view: stand` oder `carousel` und `favorites: true` legen den Anfang fest, `library: false` zeigt nur gespielte Platten.
 
 ### Favoriten

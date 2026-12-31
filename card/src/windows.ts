@@ -1,12 +1,14 @@
 /// The dialogs that all cards share: records, titles, speakers, pressings, colours, sleeves and settings.
 import { LETTERS, click, clock, el, heart, type Kids } from './dom';
 import { COLOURS, LOOKS, SWATCH, sample } from './ink';
-import { kind_of, type Album, type Favorites, type Kind, type Link, type Mix, type Sleeve, type State, type Versions } from './link';
+import { kind_of, type Album, type Favorites, type Kind, type Link, type Mix, type State, type Versions } from './link';
 import { prepare } from './logo';
+import { Look, type Seen } from './look';
 import type { Word } from './words';
 
 export class Windows {
   readonly dialog = el('dialog');
+  readonly look: Look;
   names = new Map<string, string>();
   private asked = 0;
   /// What was looked at last when choosing.
@@ -17,13 +19,14 @@ export class Windows {
   private mix: Mix = { look: 'plain', first: 'Red', second: 'White', through: false };
 
   constructor(private readonly link: Link, private readonly t: (w: Word) => string, private readonly say: (text: string) => void, private readonly known: () => void) {
+    this.look = new Look(t);
     this.dialog.addEventListener('close', () => this.end());
     this.dialog.addEventListener('click', (e) => { if (e.target === this.dialog) this.dialog.close(); });
     void this.players();
   }
-  close(): void { this.end(); if (this.dialog.open) this.dialog.close(); }
+  close(): void { this.end(); this.look.close(); if (this.dialog.open) this.dialog.close(); }
   /// The state has changed: an open dialog that shows it is drawn anew.
-  follow(s: State): void { if (this.dialog.open) this.again?.(s); }
+  follow(s: State): void { if (s.record) this.look.renew(s.record); if (this.dialog.open) this.again?.(s); }
   player(s: State): string { return s.player ? this.names.get(s.player) ?? s.player.replace('media_player.', '') : this.t('none'); }
 
   private end(): void { this.leave?.(); this.leave = this.again = null; this.asked++; }
@@ -59,7 +62,7 @@ export class Windows {
     mark.set(r.favorite);
     this.end();
     this.show(r.name,
-      el('div', { class: 'record' }, cover && click(el('button', { class: 'look', 'aria-label': this.t('look') }, el('img', { src: cover, alt: '' })), () => this.pages(r.name, r.pages, r.discogs)),
+      el('div', { class: 'record' }, cover && click(el('button', { class: 'look', 'aria-label': this.t('look') }, el('img', { src: cover, alt: '' })), () => this.sleeve(r.pages.length ? r : { ...r, pages: [cover] })),
         el('div', {}, el('p', {}, r.artist), el('p', { class: 'dim' }, `${this.t('side')} ${LETTERS[s.side % 26]} · ${r.rpm > 40 ? 45 : '33⅓'} · ${clock(s.groove.secs)}`), r.dye && el('p', { class: 'dim' }, r.dye)), mark.root),
       el('div', { class: 'acts' }, (s.side ^ 1) < r.sides && click(el('button', {}, this.t('turn')), does('turn')), ...others.map((i) => click(el('button', {}, `${this.t('record')} ${i + 1}`), does('side', i * 2))),
         click(el('button', {}, this.t('off')), does('off')), kind_of(r.uri) === 'album' && click(el('button', {}, this.t('pressing')), () => this.versions(r.uri, r.name)), click(el('button', {}, this.t('colour')), () => this.dye()),
@@ -165,18 +168,8 @@ export class Windows {
     this.end();
     if (this.link.state?.record) { draw(this.link.state); this.again = draw; }
   }
-  /// The pictures of a sleeve: front, back, what else was in it.
-  pages(name: string, pages: string[], discogs = ''): void {
-    let at = 0;
-    const img = el('img', { alt: name }), n = el('span', { class: 'dim' }), step = (by: number) => (): void => { at = (at + by + pages.length) % pages.length; img.src = pages[at]; n.textContent = `${at + 1} / ${pages.length}`; };
-    if (!pages.length) return;
-    step(0)();
-    this.end();
-    this.show(name, click(el('div', { class: 'page' }, img), step(1)),
-      pages.length > 1 && el('div', { class: 'acts mid' }, click(el('button', { 'aria-label': this.t('back') }, '◀'), step(-1)), n, click(el('button', { 'aria-label': this.t('next') }, '▶'), step(1))),
-      !!discogs && el('p', {}, el('a', { href: `https://www.discogs.com/release/${encodeURIComponent(discogs)}`, target: '_blank', rel: 'noopener' }, 'Data provided by Discogs')));
-  }
-  sleeve(s: Sleeve): void { this.pages(s.name, s.pages, s.discogs); }
+  /// A sleeve on the whole screen: front, back, what else was in it.
+  sleeve(s: Seen, at = 0): void { if (this.dialog.open) this.dialog.close(); void this.look.open(s, at); }
   /// The logo and the name on the label.
   settings(): void {
     const draw = (s: State): void => {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0
+
+- One sleeve on the whole screen: a stroke to the side brings its front, back and further pictures, a double tap brings it nearer. It takes the place of the record stand's full screen.
+- Full screen for the turntable.
+
 ## 0.4.0
 
 - Full screen for the record stand and the carousel, also in the app and on the iPhone.

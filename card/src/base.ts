@@ -52,7 +52,7 @@ export abstract class Card<C extends object> extends HTMLElement {
     print_font();
     const link = this.link = new Link(this.ha, (s) => this.news(s), (why) => this.say(why || this.t('off_line')));
     this.windows = new Windows(link, (w) => this.t(w), (text) => this.say(text), () => { if (this.link?.state) this.show(this.link.state); });
-    this.box.replaceChildren(el('style', {}, STYLE), el('ha-card' as 'div', {}, this.open(link, this.windows), this.note), this.windows.dialog);
+    this.box.replaceChildren(el('style', {}, STYLE), el('ha-card' as 'div', {}, this.open(link, this.windows), this.note), this.windows.dialog, this.windows.look.root);
   }
   private stop(): void {
     clearTimeout(this.hush);

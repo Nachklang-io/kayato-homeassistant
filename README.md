@@ -34,6 +34,7 @@ Everybody who opens the dashboard sees the same record, the same needle and the 
 
 | Where | What happens |
 |---|---|
+| Full screen key below | the turntable fills the screen, on a phone best held sideways; without the bar the key is at the top right |
 | Platter | choose a record; with one on it: titles, turn over, take off, pressing, vinyl colour |
 | Tonearm | take it by the head and lower it anywhere, it catches at the start of a title |
 | PLAY/STOP, ARM ELEVATION, SPEED | work as on the real one |
@@ -46,7 +47,8 @@ side of the record: tap or drag the needle to another place. `logo`, `keys` and 
 **KAYATO Covers** (`kayato-covers-card`) is a record stand with what was played last and your library. Flip through it by
 swiping, with the wheel or with the arrow keys. A tap on the front sleeve turns it over, a **double tap** makes a carousel of
 the stand and back. The key at the top
-right fills the whole screen with it, Escape or the same key brings the dashboard back. The heart below shows only the
+right shows the front sleeve on the **whole screen**: swipe through its front, back and further pictures, a double tap brings it
+nearer. Escape or the same key brings the dashboard back. The heart below shows only the
 favorites. `view: stand` or `carousel` and `favorites: true` set how it begins, `library: false` leaves only records that were
 played.
 
