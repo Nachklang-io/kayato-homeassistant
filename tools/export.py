@@ -27,6 +27,10 @@ def model(s: str) -> str:
     """The model's Blood code as TypeScript. It knows only the few forms that this one file uses."""
     a, b = s.index("/// Room between the arm"), s.index("/// Where the bearing of the tonearm")
     s = s[:a] + s[b:]  # only a test of the app needs this
+    a, b = s.index("/// The ends of the plinth lean out"), s.index("/// The plinth with everything that never moves.")
+    s = s[:a] + s[b:]  # these two are in mesh.ts
+    s = s.replace("m.tris.len()", "m.out.length").replace("flare(mut m, first)", "m.flare(first, WIDE, FLARE / FRONT)").replace("m.skirt(", "m.skirt(WIDE, DEEP, ")
+    s = re.sub(r"pub const (\w+): \[f32; \d\]", r"export const \1", s)
     s = s.replace("namespace scene\n", "")
     s = re.sub(r"@derive[^\n]*\npub struct Knobs \{(.*?)\}\n", lambda m: "export interface Knobs { " + "; ".join(f"{n}: number" for n in re.findall(r"(\w+): f32", m.group(1))) + " }\n", s, flags=re.S)
     s = re.sub(r"pub const (\w+): f32", r"export const \1", s)

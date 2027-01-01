@@ -73,7 +73,8 @@ out vec3 p;
 void main() {
   vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
   int k = PANES + part * 4;
-  p = u[k].xyz + u[k + 1].xyz * (u[k].w * c.x) + u[k + 2].xyz * (u[k + 1].w * c.y);
+  float t = u[k + 1].w * c.y;
+  p = u[k].xyz + u[k + 1].xyz * mix(t * u[k + 2].w, u[k].w - t * u[k + 3].w, c.x) + u[k + 2].xyz * t;
   gl_Position = on_picture(p);
 }`;
 const GLASS = `${HEAD}precision highp sampler2D;
@@ -327,7 +328,7 @@ export class Stage {
     row(OVER, 0);
     const o = Place.flat([0, 0, 0]);
     for (const p of [o, o, pl.yoke_at(m.yaw), at, pl.wand_at(m.yaw, m.lift * TIP)]) for (const v of [p.at, p.ex, p.ey, p.ez]) row(v, 0);
-    for (const p of panes(pl.LID_OPEN * ease(m.lid))) { row(p.at, p.long); row(p.u, p.wide); row(p.w, 0); row(p.n, 0); }
+    for (const p of panes(pl.LID_OPEN * ease(m.lid))) { row(p.at, p.long); row(p.u, p.wide); row(p.w, p.first); row(p.n, p.last); }
     for (let i = 0; i < 32; i++) rows.push(m.radius_at(cuts[i] ?? 0));
     rows.push(m.record && m.act === 'none' ? 1 : 0, m.record === 17 ? 87.2 : pl.LP_R, m.back ? 1 : 0, coarse ? 1 : 0);
     return new Float32Array(rows);

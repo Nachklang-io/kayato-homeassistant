@@ -104,6 +104,27 @@ export class Mesh {
     this.plate(p, [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], y0, y1, bevel, skin);
   }
 
+  /// The ends of the plinth, `wide` apart, lean out towards the bottom by `k` for every millimetre: moves what was built
+  /// from the number `first` on.
+  flare(first: number, wide: number, k: number): void {
+    const o = this.out;
+    for (let i = first; i < o.length; i += 8) {
+      if (o[i] < 2) o[i] += o[i + 1] * k; else if (o[i] > wide - 2) o[i] -= o[i + 1] * k;
+      const n = unit([o[i + 4], o[i + 5] + Math.abs(o[i + 4]) * k, o[i + 6]]);
+      [o[i + 4], o[i + 5], o[i + 6]] = n;
+    }
+  }
+  /// Four walls round a plinth between two outlines. Each is the distance in from the ends, from front and back, and its height.
+  skirt(wide: number, deep: number, top: V3, low: V3, skin: Skin): void {
+    const o = Place.flat([0, 0, 0]), corner = (r: V3, i: number): V3 => [i === 0 || i === 3 ? r[0] : wide - r[0], r[2], i < 2 ? deep - r[1] : r[1]];
+    for (let i = 0; i < 4; i++) {
+      const a = corner(top, i), b = corner(top, (i + 1) % 4), c = corner(low, (i + 1) % 4), d = corner(low, i), n = unit(cross(sub(c, b), sub(b, a)));
+      // away from the middle, or down where the wall lies flat
+      const out = sub(mul(add(a, b), 0.5), [wide / 2, 0, deep / 2]), way = dot(n, [out[0], -1000, out[2]]);
+      this.quad(o, a, b, c, d, way < 0 ? mul(n, -1) : n, skin);
+    }
+  }
+
   /// A round rod through a row of points.
   rod(p: Place, path: V3[], r: number, round: number, skin: Skin): void {
     for (let i = 1; i < path.length; i++) {

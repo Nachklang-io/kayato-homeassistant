@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.0
+
+- The turntable's case has the shape of the real one, measured from photos: ends that lean out towards the bottom, an edge cut back at 45 degrees, a base that narrows downwards, and a lower dust cover whose walls lean in.
+
 ## 0.13.0
 
 - A double click or double tap on a sleeve puts its record on, in every view and list; beside the sleeves it changes the view as before.

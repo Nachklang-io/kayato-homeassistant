@@ -1,7 +1,7 @@
 /// Looking at the model: the eye, the picture's frame and the panes of the dust cover; from src/scene/view.blood and
 /// src/tt/motion.blood of KAYATO.
 import { add, cross, dot, mul, sub, unit, type V3 } from './mesh';
-import { DEEP, FEET, FOOT_IN, FRONT, LID, LID_OPEN, PT, STRIP, WIDE } from './pl333';
+import { DEEP, FOOT_IN, GROUND, LID, LID_FRONT, LID_IN, LID_LEAN, LID_OPEN, PT, STRIP, WIDE } from './pl333';
 import { ease } from './motion';
 
 /// How far the eye stands from the front edge, in millimetres.
@@ -28,17 +28,23 @@ export function ground(up: number, f: Frame, x: number, y: number, high: number)
   return add(l.eye, mul(d, (high - l.eye[1]) / d[1]));
 }
 
-/// One pane of the dust cover: a corner, two sides, and which way it faces.
-export interface Pane { at: V3; u: V3; w: V3; long: number; wide: number; n: V3 }
+/// One pane of the dust cover: a corner, two sides, and which way it faces. Its ends draw in by `first` and `last` for
+/// every millimetre along `w`, since the walls lean in towards the top.
+export interface Pane { at: V3; u: V3; w: V3; long: number; wide: number; n: V3; first: number; last: number }
+/// A wall of the cover that faces `out` and leans the other way by `lean`. Its two ends draw in by `first` and `last`.
+function wall(at: V3, u: V3, long: number, out: V3, up: V3, lean: number, first: number, last: number): Pane {
+  const wide = Math.hypot(LID, lean), c = LID / wide, s = lean / wide;
+  return { at, u, w: sub(mul(up, c), mul(out, s)), long, wide, n: add(mul(out, c), mul(up, s)), first: first / wide, last: last / wide };
+}
 export function panes(lid: number): Pane[] {
   const s = Math.sin((lid * Math.PI) / 180), c = Math.cos((lid * Math.PI) / 180);
-  const ex: V3 = [1, 0, 0], run: V3 = [0, s, c], up: V3 = [0, c, -s], o: V3 = [0.6, 0.3, 0.6], long = WIDE - 1.2, deep = DEEP - STRIP - 1.6;
+  const ex: V3 = [1, 0, 0], run: V3 = [0, s, c], up: V3 = [0, c, -s], o: V3 = [LID_IN, 0.3, 0.6], long = WIDE - 2 * LID_IN, deep = DEEP - STRIP - 1.6;
   return [
-    { at: add(o, mul(up, LID)), u: ex, w: run, long, wide: deep, n: up },
-    { at: add(o, mul(run, deep)), u: ex, w: up, long, wide: LID, n: run },
-    { at: o, u: ex, w: up, long, wide: LID, n: run },
-    { at: o, u: run, w: up, long: deep, wide: LID, n: ex },
-    { at: add(o, mul(ex, long)), u: run, w: up, long: deep, wide: LID, n: ex },
+    { at: add(add(o, mul(up, LID)), mul(add(ex, run), LID_LEAN)), u: ex, w: run, long: long - 2 * LID_LEAN, wide: deep - LID_LEAN - LID_FRONT, n: up, first: 0, last: 0 },
+    wall(add(o, mul(run, deep)), ex, long, run, up, LID_FRONT, LID_LEAN, LID_LEAN),
+    wall(o, ex, long, mul(run, -1), up, LID_LEAN, LID_LEAN, LID_LEAN),
+    wall(o, run, deep, mul(ex, -1), up, LID_LEAN, LID_LEAN, LID_FRONT),
+    wall(add(o, mul(ex, long)), run, deep, ex, up, LID_LEAN, LID_LEAN, LID_FRONT),
   ];
 }
 /// How far the cover reaches above the plinth's front edge in a picture, in points.
@@ -56,7 +62,7 @@ export const eye_up = (lid: number): number => 46 * ease(lid);
 /// The picture's frame: as high as the unit is just now, down to the ground that its feet stand on.
 export function frame(lid: number): Frame {
   const up = eye_up(lid), f: Frame = { w: ACROSS, h: 0, edge: cover_top(up, LID_OPEN * ease(lid)) + 6, res: 1 };
-  f.h = Math.floor(spot(up, f, [WIDE / 2, -FRONT - FEET, DEEP - FOOT_IN])[1] - 0.5);
+  f.h = Math.floor(spot(up, f, [WIDE / 2, GROUND, DEEP - FOOT_IN])[1] - 0.5);
   return f;
 }
 /// The most room the picture needs while the cover swings, in points.

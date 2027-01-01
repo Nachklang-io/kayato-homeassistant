@@ -1,15 +1,28 @@
 // Written by tools/export.py from src/scene/pl333.blood of KAYATO. Do not edit by hand.
 import { Mesh, Place, Skin, add, dot, mul, sub, v3, type V3 } from './mesh';
-/// The turntable PL-333 as a solid model: 420 x 95 x 340 mm. Shapes and places follow photos of a real unit.
+/// The turntable PL-333 as a solid model: 420 x 92 x 340 mm. Shapes and places follow photos of a real unit.
 
 /// Outer size of the plinth, the height of its front face, and of the dust cover above it.
 export const DEEP = 340.0
 export const WIDE = 420.0
-export const FRONT = 28.0
+export const FRONT = 27.0
 export const SINK = 4.6
 /// Points of the fronts per millimetre: a unit is 1140 points wide.
 export const PT = 1140 / WIDE
-export const LID = 52.0
+export const LID = 47.2
+/// How much wider the plinth is at the lower edge of its front than at the top, on each side: its ends lean out by 3.3 degrees.
+export const FLARE = 1.55
+/// Below the front its edge is cut back at 45 degrees, by this much.
+export const CUT = 2.2
+/// The base under it narrows downwards: how far it stands in from the ends of the top and from the front edge, above and
+/// below, and how deep it reaches.
+export const BASE_TOP = [6.5, 12.0]
+export const BASE_LOW = [12.9, 21.0]
+export const BASE = 42.0
+/// The cover stands in from the plinth's ends. Its walls lean in towards the top by this much, the front one more.
+export const LID_IN = 3.0
+export const LID_LEAN = 1.4
+export const LID_FRONT = 9.0
 /// How far the cover opens, in degrees.
 export const LID_OPEN = 62.0
 /// The control strip lies on top along the front edge, a little lower than the rest.
@@ -28,9 +41,12 @@ export const LP_R = 146.0
 /// From the pivot to the end of the neck; the needle sits in the headshell's own frame.
 const ARM_L = 226.0
 /// Height of the plastic feet.
-export const FEET = 4.0
-/// How far the feet stand behind the front edge.
-export const FOOT_IN = 10.5
+export const FEET = 2.0
+/// How far the feet stand behind the front edge, and their middle from the ends.
+export const FOOT_IN = 24.0
+const FOOT_X = 49.0
+/// The ground the feet stand on.
+export const GROUND = -BASE - FEET
 /// The arm rest's distance from the pivot, and the sticker's.
 const REST_Z = 97.0
 /// Radius of the arm's tube.
@@ -51,13 +67,16 @@ export function on_strip(x: number, y: number): V3 { return v3(sx(x), STRIP_Y, s
 export function body(m: Mesh): void {
     let o = Place.flat(v3(0, 0, 0))
     let back = DEEP - STRIP - 0.8
-    m.block(o, 0.0, -FRONT * 0.75, 0.0, WIDE, 0.0, back, 0.9, Skin.Plinth)
+    let first = m.out.length
+    m.block(o, 0.0, -FRONT, 0.0, WIDE, 0.0, back, 0.9, Skin.Plinth)
     // the strip: a groove, then the lower ledge, then the front edge
-    m.block(o, 0.0, -FRONT * 0.75, back, WIDE, STRIP_Y - 1.4, DEEP - STRIP, 0.0, Skin.Black)
-    m.block(o, 0.0, -FRONT * 0.75, DEEP - STRIP, WIDE, STRIP_Y, DEEP, 0.8, Skin.Strip)
-    // the lower front falls back, as on the real plinth
-    let beam = new Place(v3(0, 0, 0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0))
-    m.plate(beam, [[0.0, -FRONT * 0.75], [DEEP, -FRONT * 0.75], [DEEP - 9.0, -FRONT], [9.0, -FRONT]], 0.0, WIDE, 0.0, Skin.Plinth)
+    m.block(o, 0.0, -FRONT, back, WIDE, STRIP_Y - 1.4, DEEP - STRIP, 0.0, Skin.Black)
+    m.block(o, 0.0, -FRONT, DEEP - STRIP, WIDE, STRIP_Y, DEEP, 0.8, Skin.Strip)
+    m.flare(first, WIDE, FLARE / FRONT)
+    // the edge below, cut back all round, and the base
+    m.skirt(WIDE, DEEP, [-FLARE, 0.0, -FRONT], [CUT - FLARE, CUT, -FRONT - CUT], Skin.Plinth)
+    m.skirt(WIDE, DEEP, [CUT - FLARE, CUT, -FRONT - CUT], [BASE_TOP[0], BASE_TOP[1], -FRONT - CUT], Skin.Plinth)
+    m.skirt(WIDE, DEEP, [BASE_TOP[0], BASE_TOP[1], -FRONT - CUT], [BASE_LOW[0], BASE_LOW[1], -BASE], Skin.Black)
     // slots of the sliders, the dip under PLAY/STOP
     slot_at(m, 132.0, 14.0, 94.0, 17.0)
     slot_at(m, 601.0, 14.0, 126.0, 17.0)
@@ -88,14 +107,15 @@ export function body(m: Mesh): void {
     m.lathe(Place.flat(v3(ARM_X - 6.0, 13.0 - SINK, ARM_Z + 40.0)), [[0.0, 5.0], [1.6, 5.0], [2.0, 4.4], [2.0, 0.0]], true, 28, Skin.Black)
     rest(m)
     // four flat feet of black plastic
-    for (const fx of [34.0, WIDE - 34.0]) {
-        for (const fz of [30.0, DEEP - FOOT_IN - 13.5]) {
-            m.lathe(Place.flat(v3(fx, -FRONT - FEET, fz)), [[0.0, 0.0], [0.0, 13.0], [0.5, 13.5], [FEET, 13.5]], true, 36, Skin.Black)
+    for (const fx of [FOOT_X, WIDE - FOOT_X]) {
+        for (const fz of [FOOT_IN + 13.5, DEEP - FOOT_IN - 13.5]) {
+            m.lathe(Place.flat(v3(fx, GROUND, fz)), [[0.0, 0.0], [0.0, 13.0], [0.5, 13.5], [FEET, 13.5]], true, 36, Skin.Black)
         }
     }
     // the dark of the narrow gap between the plinth and what it stands on
-    m.quad(o, v3(4.0, -FRONT - FEET, 4.0), v3(WIDE - 4.0, -FRONT - FEET, 4.0), v3(WIDE - 4.0, -FRONT - FEET, DEEP - 6.0), v3(4.0, -FRONT - FEET, DEEP - 6.0), v3(0.0, 1.0, 0.0), Skin.Gap)
-    m.quad(o, v3(3.0, -FRONT - FEET - 0.4, DEEP - 12.0), v3(WIDE - 3.0, -FRONT - FEET - 0.4, DEEP - 12.0), v3(WIDE - 3.0, -FRONT, DEEP - 12.0), v3(3.0, -FRONT, DEEP - 12.0), v3(0.0, 0.0, 1.0), Skin.Gap)
+    let [left, right, near, far] = [BASE_LOW[0] + 1.0, WIDE - BASE_LOW[0] - 1.0, DEEP - BASE_LOW[1] - 6.0, BASE_LOW[1] + 4.0]
+    m.quad(o, v3(left, GROUND, far), v3(right, GROUND, far), v3(right, GROUND, near), v3(left, GROUND, near), v3(0.0, 1.0, 0.0), Skin.Gap)
+    m.quad(o, v3(left, GROUND - 0.4, near), v3(right, GROUND - 0.4, near), v3(right, -BASE, near), v3(left, -BASE, near), v3(0.0, 0.0, 1.0), Skin.Gap)
     // hinges of the cover behind the back edge: two cheeks, a rod with its spring
     for (const hx of [57.0, 357.0]) {
         let h = Place.flat(v3(hx, 0.0, 0.0))

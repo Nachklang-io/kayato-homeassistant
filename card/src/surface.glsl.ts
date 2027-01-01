@@ -271,7 +271,7 @@ vec4 pane(int i, vec3 p, vec3 see, sampler2D badge, sampler2D art, sampler2D ink
     float wipe = 0.5 + 0.5 * sin(s * 0.11 + 3.0 * sin(t * 0.021 + s * 0.004)) * sin(t * 0.07 + s * 0.013);
     glare += vec3(1.0, 0.985, 0.95) * (0.006 * wipe * edge(0.55, 0.98, dot(normalize(see + n * (2.0 * face)), vec3(-0.421, 0.822, 0.391))));
     float keep = 1.0 - 0.16 / max(0.35, face) * 0.9;
-    float rim = min(min(s, lon - s), min(t, wid - t)), side = edge(1.9, 0.3, rim);
+    float rim = min(min(s - t * u[PANES + i * 4 + 2].w, lon - s - t * u[PANES + i * 4 + 3].w), min(t, wid - t)), side = edge(1.9, 0.3, rim);
     vec3 col = vec3(0.020, 0.0185, 0.017) * ((1.0 - keep) * 2.0) + glare + vec3(0.62, 0.65, 0.70) * (side * 0.18 + edge(0.6, 0.2, rim) * 0.12);
     float block = clamp(1.0 - keep + side * 0.25, 0.0, 1.0);
     if (i == 0) { 
