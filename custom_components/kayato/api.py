@@ -84,6 +84,8 @@ DOES: dict[str, Any] = {
     "version": {vol.Required("uri"): str, vol.Required("id"): vol.Any("", vol.All(str, is_pick_or_fail))},
     # the picture on a side of a record; empty: as it is found
     "imprint": {vol.Required("uri"): str, vol.Required("side"): vol.All(int, vol.Range(min=0, max=63)), vol.Required("pick"): vol.Any("", vol.All(str, is_print_or_fail))},
+    # whether it covers a whole record of the album, or its middle only
+    "spread": {vol.Required("uri"): str, vol.Required("disc"): vol.All(int, vol.Range(min=0, max=31)), vol.Required("whole"): bool},
     "dye": {vol.Required("uri"): str, vol.Required("mix"): vol.Any(None, {vol.Required("look"): vol.In(vinyl.LOOKS), vol.Required("first"): COLOUR, vol.Required("second"): COLOUR, vol.Required("through"): bool})},
 }
 
@@ -155,6 +157,8 @@ async def do(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
             await kayato.shelf.choose(value["uri"], value["id"])
         case "imprint":
             await kayato.shelf.imprint(value["uri"], value["side"], value["pick"])
+        case "spread":
+            await kayato.shelf.spread(value["uri"], value["disc"], value["whole"])
         case "dye":
             mix = value["mix"]
             await kayato.shelf.stain(value["uri"], vinyl.say(mix["look"], mix["first"], mix["second"], mix["through"]) if mix else "")

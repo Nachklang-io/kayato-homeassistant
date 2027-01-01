@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.0
+
+- Every record can wear its picture on the whole of it, as a picture disc does, or in the middle only: touch the record, then "Label picture". Without a choice the pressing decides. Front and back of the sleeve can now be chosen for every record.
+
 ## 0.11.0
 
 - The picture on the record can be chosen for each side: touch the record, then "Label picture". There are all labels that the Cover Art Archive and Discogs have of your pressing, a printed one, and for picture discs the front and the back of the sleeve. The choice is remembered with the album; another pressing begins anew.

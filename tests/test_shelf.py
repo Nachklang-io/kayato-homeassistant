@@ -213,7 +213,7 @@ def test_the_picture_on_each_side_is_chosen_and_kept(world):
         await w.quiet()
         got = await w.shelf.prints(URI)
         ids = [x["id"] for x in got["list"]]
-        assert ids == [ar.PRINTED, "502/2", "502/3", "502/0", "502/1"] and not got["short"] and not got["round"] and len(got["sides"]) == 2
+        assert ids == [ar.PRINTED, "502/2", "502/3", "502/0", "502/1", ar.COVER, ar.BACK] and not got["short"] and got["whole"] == [False] and len(got["sides"]) == 2
         assert labels() == ["502-label.jpg?2", "502-label.jpg?3"]
         await w.shelf.imprint(URI, 0, "502/3")
         assert labels() == ["502-label.jpg?3", "502-label.jpg?3"] and (await w.shelf.prints(URI))["sides"][0]["pick"] == "502/3"
@@ -240,14 +240,51 @@ def test_the_picture_on_each_side_is_chosen_and_kept(world):
         await w.shelf.choose(URI, "503")
         await w.quiet()
         got = await w.shelf.prints(URI)
-        assert got["round"] and [x["id"] for x in got["list"]][-1] == ar.COVER and w.behind(got["list"][0]["image"])[1] == "disc"
+        assert got["whole"] == [True] and [x["id"] for x in got["list"]][-1] == ar.COVER and w.behind(got["list"][1]["disc"])[1] == "disc"
         await w.shelf.imprint(URI, 1, ar.COVER)
         assert w.behind(w.shelf.worn(URI, 0, 30)["ink"]["faces"][1])[1] == "disc"
+        # without the archives the cover of the music service is left
         w.on = False
-        assert w.shelf.worn(URI, 0, 30)["labels"] == [None, None]
+        assert w.shelf.worn(URI, 0, 30)["labels"][0] is None and w.behind(w.shelf.worn(URI, 0, 30)["labels"][1])[0] == "http://ma/cover"
     asyncio.run(go())
 
 
 def test_only_what_stands_for_a_picture_can_be_chosen():
     assert all(map(ar.is_print, ("502/3", ar.COVER, ar.BACK, f"{fake.CAA}/release/{fake.LP}/123-1200.jpg")))
     assert not any(map(ar.is_print, ("", "502", "502/../3", "http://elsewhere/1.jpg", f"{fake.CAA}/release/{fake.LP}/../x.jpg", f"{fake.IMG}/502.jpg")))
+
+
+def test_the_picture_covers_the_whole_record_or_its_middle(world):
+    async def go():
+        w = world("secret")
+        await w.shelf.record(URI)
+        await w.quiet()
+        def faces(x=w):
+            ink = x.shelf.worn(URI, 0, 30)["ink"]
+            return ink and ink["look"] == "picture" and [x.behind(p)[0].rsplit("/", 1)[1] for p in ink["faces"]]
+        assert not faces()
+        await w.shelf.spread(URI, 0, True)
+        # an ordinary record wears its sleeve, a chosen picture comes first
+        assert faces() == ["front-1200.jpg", "back-1200.jpg"] and w.shelf.worn(URI, 0, 30)["dye"] == "Picture Disc"
+        await w.shelf.imprint(URI, 1, ar.COVER)
+        assert faces() == ["front-1200.jpg"] * 2 and not w.shelf.worn(URI, 1, 30)["ink"]
+        again = world("secret")
+        again.shelf.restore(json.loads(json.dumps(w.shelf.saved())))
+        assert faces(again) == faces()
+        # in the middle the same picture is the label; a colour by hand is to be seen
+        await w.shelf.spread(URI, 0, False)
+        assert not faces() and w.behind(w.shelf.worn(URI, 0, 30)["labels"][1]) == (f"{fake.CAA}/release/{fake.LP}/front-1200.jpg", "label:0") and not w.shelf.sleeves[URI].wholes
+        await w.shelf.spread(URI, 0, True)
+        await w.shelf.stain(URI, "Blue")
+        assert w.shelf.worn(URI, 0, 30)["dye"] == "Blue"
+        await w.shelf.spread(URI, 0, True)
+        assert faces() and not w.shelf.worn(URI, 0, 30)["own_dye"]
+        await w.shelf.stain(URI, "")
+        # a picture disc with its picture in the middle only is black
+        await w.shelf.choose(URI, "503")
+        await w.quiet()
+        assert faces() and not w.shelf.sleeves[URI].wholes
+        await w.shelf.spread(URI, 0, False)
+        assert w.shelf.worn(URI, 0, 30)["ink"] is None and w.shelf.worn(URI, 0, 30)["labels"][0]
+        assert (await w.shelf.prints(URI))["whole"] == [False]
+    asyncio.run(go())

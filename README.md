@@ -96,6 +96,7 @@ kept by KAYATO in Home Assistant; they are not those of Music Assistant or Spoti
 KAYATO looks for the real record of an album: its cover and back, its labels, which titles are on which side, and the colour
 of the vinyl. *Pressing* shows all that were found, and your choice is kept. *Vinyl colour* sets the colour by hand.
 *Label picture* chooses for each side which picture is on the record; it stays until you choose another pressing.
+It can lie in the middle only or cover the whole record, as on a picture disc.
 
 This asks [MusicBrainz](https://musicbrainz.org) and the [Cover Art Archive](https://coverartarchive.org) for the name of the
 album and the artist. With your own free key for [Discogs](https://www.discogs.com/settings/developers) many more pressings,

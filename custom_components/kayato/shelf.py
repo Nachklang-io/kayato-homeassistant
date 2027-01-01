@@ -50,6 +50,8 @@ class Sleeve:
     dye: str = ""
     # side -> the picture on it that a hand has chosen, see `archive.is_print`
     prints: dict[str, str] = field(default_factory=dict)
+    # record of the album -> whether a hand wants the picture on the whole of it, or in its middle only
+    wholes: dict[str, bool] = field(default_factory=dict)
 
     @property
     def theirs(self) -> set[str]:
@@ -161,18 +163,33 @@ class Shelf:
     def _print(self, s: Sleeve, side: int) -> str:
         """The picture on a side: the chosen one as soon as it is there, else what was found by itself."""
         pick, art = s.prints.get(str(side), ""), self._art(s)
+        if pick == ar.COVER:
+            return art.pages[0] if art.pages else s.image or ""
         if not pick or not self._enabled():
             return art.label(side)
         if pick == ar.PRINTED:
             return ""
         if pick == ar.BACK:
             return art.pages[1] if art.back and len(art.pages) > 1 else art.label(side)
-        if pick == ar.COVER:
-            return art.pages[0] if art.pages else s.image or ""
         if ar.is_archive(pick):
             return pick
         release, _, at = pick.partition("/")
         return (self._seen[release][1].get(int(at), "") if self._known(release) else "") or art.label(side)
+
+    def _whole(self, s: Sleeve, disc: int) -> bool:
+        """Whether a picture covers the whole record: by hand, or because it was pressed so."""
+        by_hand = s.wholes.get(str(disc))
+        return bool((d := vinyl.read(s.dye or self._art(s).dye(disc))) and d.look == "picture") if by_hand is None else by_hand
+
+    def _face(self, s: Sleeve, side: int) -> str | None:
+        """The picture that covers a side. A record that was not pressed so wears its sleeve: the front, and the back behind it."""
+        art = self._art(s)
+        cover = art.pages[0] if art.pages else s.image
+        if s.prints.get(str(side), ar.PRINTED) != ar.PRINTED:
+            return self._print(s, side) or cover
+        if (d := vinyl.read(art.dye(side // 2))) and d.look == "picture":
+            return art.label(side) or cover
+        return art.pages[1] if side % 2 and art.back and len(art.pages) > 1 else cover
 
     def _wants(self, s: Sleeve) -> bool:
         if kind_of(s.uri) != "album":  # nobody has ever pressed it
@@ -244,7 +261,7 @@ class Shelf:
         if s.pick == pick:
             return
         # another pressing has other labels
-        s.pick, s.own, s.prints = pick, ar.Art(), {}
+        s.pick, s.own, s.prints, s.wholes = pick, ar.Art(), {}, {}
         s.front = any(v.id == pick and not v.fits for v in self._lists.get(uri, (0, []))[1])
         self._came.pop(uri, None)
         if job := self._jobs.pop(uri, None):
@@ -260,7 +277,18 @@ class Shelf:
 
     async def stain(self, uri: str, dye: str) -> None:
         """Sets the colour of the vinyl for good; empty: as the pressing."""
-        (await self._sleeve(uri)).dye = dye
+        s = await self._sleeve(uri)
+        s.dye = dye
+        if dye:  # it is to be seen
+            s.wholes = {k: v for k, v in s.wholes.items() if not v}
+        self._news(uri)
+
+    async def spread(self, uri: str, disc: int, whole: bool) -> None:
+        """Whether the picture covers a whole record or its middle only, for good."""
+        s = await self._sleeve(uri)
+        s.wholes = {k: v for k, v in s.wholes.items() if k != str(disc)}
+        if self._whole(s, disc) != whole:
+            s.wholes[str(disc)] = whole
         self._news(uri)
 
     async def imprint(self, uri: str, side: int, pick: str) -> None:
@@ -283,17 +311,19 @@ class Shelf:
             if ar.is_number(release):
                 # what is chosen now is there at once
                 self._seen.setdefault(release, (time.monotonic(), {}))[1][int(n)] = at
-        whole = any((d := vinyl.read(s.dye or art.dye(i))) and d.look == "picture" for i in range((sides + 1) // 2))
-        form = "disc" if whole else "label:0"
-        cover = art.pages[0] if art.pages else s.image
-        if whole and cover and self._enabled():
+        if cover := art.pages[0] if art.pages else s.image:
             found += [(ar.COVER, cover), *([(ar.BACK, art.pages[1])] if art.back and len(art.pages) > 1 else [])]
-        elif not whole:
-            found.insert(0, (ar.PRINTED, ""))
+        found.insert(0, (ar.PRINTED, ""))
+        bare, path = replace(s, prints={}), self._pictures.path
         return {
-            "short": short, "busy": uri in self.busy, "round": whole,
-            "sides": [{"pick": s.prints.get(str(i), ""), "auto": self._pictures.path(art.label(i) or (cover if whole else None), form)} for i in range(sides)],
-            "list": [{"id": pick, "from": pick if pick in (ar.COVER, ar.BACK, ar.PRINTED) else "archive" if ar.is_archive(at) else "discogs", "image": self._pictures.path(at, form)} for pick, at in found],
+            "short": short, "busy": uri in self.busy, "whole": [self._whole(s, i) for i in range((sides + 1) // 2)],
+            # both as they look in the middle and on the whole record
+            "sides": [{"pick": s.prints.get(str(i), ""), "auto": path(art.label(i), "label:0"), "disc": path(self._face(bare, i), "disc")} for i in range(sides)],
+            "list": [
+                {"id": pick, "from": pick if pick in (ar.COVER, ar.BACK, ar.PRINTED)
+                 else "archive" if ar.is_archive(at) else "discogs", "image": path(at, "label:0"), "disc": path(at, "disc")}
+                for pick, at in found
+            ],
         }
 
     async def versions(self, uri: str) -> AsyncIterator[dict[str, Any]]:
@@ -358,18 +388,21 @@ class Shelf:
         if not s:
             return {"labels": [None, None], "ink": None, "dye": "", "own_dye": False, "pick": "", "busy": False, "pages": []}
         art = self._art(s)
-        words = s.dye or art.dye(disc)
+        words, whole = s.dye or art.dye(disc), self._whole(s, disc)
+        if whole:
+            words = vinyl.PICTURE
+        elif (dye := vinyl.read(words)) and dye.look == "picture":
+            words = ""
         dye = vinyl.read(words)
         real = [self._print(s, disc * 2 + i) for i in (0, 1)]
         ink = None
         if dye:
             ink = {**dye.as_dict(), "seed": zlib.crc32(f"{uri}|{disc}".encode()) % 100003}
             if dye.look == "picture":  # the picture goes over the whole record, and there is no paper on it
-                cover = art.pages[0] if art.pages else s.image
-                ink["faces"] = [self._pictures.path(x or cover, "disc") for x in real]
+                ink["faces"] = [self._pictures.path(self._face(s, disc * 2 + i), "disc") for i in (0, 1)]
         part = PART.get(size, 0.342) if dye and dye.look != "picture" else 0
         return {
-            "labels": [self._pictures.path(x, f"label:{part}") for x in real], "ink": ink, "dye": words, "own_dye": bool(s.dye), "pick": s.pick,
+            "labels": [self._pictures.path(x, f"label:{part}") for x in real], "ink": ink, "dye": words, "own_dye": bool(s.dye) and not whole, "pick": s.pick,
             "busy": uri in self.busy, "pages": self.pages(s), "discogs": art.discogs,
         }
 

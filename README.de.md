@@ -100,6 +100,7 @@ oder Spotify.
 KAYATO sucht zu einem Album die echte Platte: Cover und Rückseite, Mittelbilder, welche Titel auf welcher Seite sind und die
 Farbe des Vinyls. *Pressung* zeigt alle gefundenen, und deine Wahl bleibt gespeichert. *Vinylfarbe* setzt die Farbe von Hand.
 *Aufdruck* wählt je Seite, welches Bild auf der Platte ist; die Wahl bleibt, bis du eine andere Pressung nimmst.
+Es liegt nur in der Mitte oder auf der ganzen Scheibe wie bei einer Picture Disc.
 
 Dafür werden [MusicBrainz](https://musicbrainz.org) und das [Cover Art Archive](https://coverartarchive.org) nach Album und
 Künstler gefragt. Mit deinem eigenen, kostenlosen Schlüssel für [Discogs](https://www.discogs.com/settings/developers) werden
