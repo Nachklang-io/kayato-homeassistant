@@ -9,6 +9,6 @@ CONF_ARCHIVES = "archives"
 CONF_KEY = "discogs_key"
 CONF_USER = "discogs_user"
 CONF_COLLECTION = "collection"
-VERSION = "0.12.0"
+VERSION = "0.12.1"
 # MusicBrainz and Discogs want to know which program asks, and where it comes from
 AGENT = f"KAYATO-HomeAssistant/{VERSION} ( https://github.com/Nachklang-io/kayato-homeassistant )"

@@ -408,7 +408,8 @@ export class Stage {
     const gl = this.gl;
     if (gl.isContextLost()) return;
     const f = frame_in(m.lid, high, res);
-    this.fit(Math.round(f.w * res), Math.round(f.h * res));
+    // while a page is laid out the card may be next to nothing
+    this.fit(Math.max(1, Math.round(f.w * res)), Math.max(1, Math.round(f.h * res)));
     const knobs = JSON.stringify([m.knobs, m.record === 17]);
     if (knobs !== this.knobs) {
       this.knobs = knobs;

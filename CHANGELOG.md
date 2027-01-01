@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.1
+
+- "Label picture" shows its keys at once; further pictures come when the catalogues have answered.
+- A page that was open during an update says that it still has the older cards, and reloads at a touch.
+- No more error on an iPad while a page with the turntable is laid out.
+
 ## 0.12.0
 
 - Every record can wear its picture on the whole of it, as a picture disc does, or in the middle only: touch the record, then "Label picture". Without a choice the pressing decides. Front and back of the sleeve can now be chosen for every record.

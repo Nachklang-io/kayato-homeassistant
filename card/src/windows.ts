@@ -158,7 +158,7 @@ export class Windows {
       if (!got) return;
       const g = got, now = g.sides[side] ?? g.sides[side = 0];
       if (!now) return;
-      head.textContent = g.short ? this.t('versions_short') : g.busy ? this.t('versions_busy') : g.list.some((x) => x.from === 'archive' || x.from === 'discogs') ? '' : this.t('no_imprint');
+      head.textContent = g.short ? this.t('versions_short') : g.busy ? this.t('imprint_busy') : g.list.some((x) => x.from === 'archive' || x.from === 'discogs') ? '' : this.t('no_imprint');
       tabs.replaceChildren(...g.sides.map((_, i) => click(el('button', { 'aria-pressed': String(i === side) }, `${this.t('side')} ${LETTERS[i % 26]}`), () => { side = i; draw(); })));
       const disc = side >> 1, whole = !!g.whole[disc];
       room.replaceChildren(...([[false, 'in_middle'], [true, 'on_whole']] as const).map(([on, w]) => click(el('button', { 'aria-pressed': String(on === whole) }, this.t(w)), () => { g.whole[disc] = on; this.link.do('spread', { uri, disc, whole: on }); draw(); })));
@@ -171,7 +171,17 @@ export class Windows {
     this.end();
     const turn = this.asked;
     this.show(this.t('imprint'), head, tabs, room, grid, source);
-    this.link.prints(uri).then((p) => { if (turn === this.asked) { got = p; draw(); } }, (e) => { if (turn === this.asked) head.textContent = e?.message ?? this.t('off_line'); });
+    const come = (p: Prints): void => {
+      if (turn !== this.asked) return;
+      // what a hand has chosen meanwhile stays
+      const was = got;
+      if (was) { p.whole = was.whole; p.sides.forEach((x, i) => { x.pick = was.sides[i]?.pick ?? x.pick; }); }
+      got = p;
+      draw();
+    };
+    // what is known already comes at once, the catalogues take their time
+    void this.link.prints(uri, true).then((p) => { if (!got) come(p); }, () => undefined);
+    this.link.prints(uri).then(come, (e) => { if (turn === this.asked) head.textContent = e?.message ?? this.t('off_line'); });
   }
   /// The colour of the vinyl: as the pressing has it, black, or put together by hand.
   dye(): void {

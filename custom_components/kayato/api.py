@@ -232,11 +232,11 @@ async def takes(hass: HomeAssistant, connection: websocket_api.ActiveConnection,
     connection.send_result(msg["id"], await _kayato(hass).takes(msg["uri"]))
 
 
-@websocket_api.websocket_command({vol.Required("type"): "kayato/prints", vol.Required("uri"): vol.All(str, vol.Length(max=500))})
+@websocket_api.websocket_command({vol.Required("type"): "kayato/prints", vol.Required("uri"): vol.All(str, vol.Length(max=500)), vol.Optional("quick", default=False): bool})
 @websocket_api.async_response
 async def prints(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """The pictures that can be on the sides of a record."""
-    connection.send_result(msg["id"], await _kayato(hass).shelf.prints(msg["uri"]))
+    connection.send_result(msg["id"], await _kayato(hass).shelf.prints(msg["uri"], msg["quick"]))
 
 
 @websocket_api.websocket_command({vol.Required("type"): "kayato/measure", vol.Required("key"): vol.All(str, vol.Length(max=64))})

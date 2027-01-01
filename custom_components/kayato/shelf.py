@@ -298,13 +298,14 @@ class Shelf:
         self.seek(uri)
         self._news(uri)
 
-    async def prints(self, uri: str) -> dict[str, Any]:
-        """The pictures to choose from for the sides of a record, as they will look on it."""
+    async def prints(self, uri: str, quick: bool = False) -> dict[str, Any]:
+        """The pictures to choose from for the sides of a record, as they will look on it. `quick`: without asking anybody."""
         s = await self._sleeve(uri)
         sides, art = len((await self.pressed(uri)).sides), self._art(s)
         found: list[tuple[str, str]] = []
         short = False
-        if self._enabled() and kind_of(uri) == "album" and s.pick != ar.OWN:
+        ask = self._enabled() and kind_of(uri) == "album" and s.pick != ar.OWN
+        if ask and not quick:
             found, short = await self._finder.prints(art.release or next((r for p in art.pages if (r := ar.release_in(p))), ""), art.discogs)
         for pick, at in found:
             release, _, n = pick.partition("/")
@@ -316,7 +317,7 @@ class Shelf:
         found.insert(0, (ar.PRINTED, ""))
         bare, path = replace(s, prints={}), self._pictures.path
         return {
-            "short": short, "busy": uri in self.busy, "whole": [self._whole(s, i) for i in range((sides + 1) // 2)],
+            "short": short, "busy": uri in self.busy or (ask and quick), "whole": [self._whole(s, i) for i in range((sides + 1) // 2)],
             # both as they look in the middle and on the whole record
             "sides": [{"pick": s.prints.get(str(i), ""), "auto": path(art.label(i), "label:0"), "disc": path(self._face(bare, i), "disc")} for i in range(sides)],
             "list": [

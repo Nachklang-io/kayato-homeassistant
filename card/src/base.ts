@@ -1,5 +1,5 @@
 /// What all KAYATO cards have in common: the connection, the words, the notes and the dialogs.
-import { el } from './dom';
+import { click, el } from './dom';
 import { Link, type Hass, type State } from './link';
 import { Windows } from './windows';
 import { is_word, word, type Word } from './words';
@@ -24,6 +24,7 @@ export abstract class Card<C extends object> extends HTMLElement {
   protected link: Link | null = null;
   protected windows: Windows | null = null;
   protected readonly note = el('div', { class: 'note', role: 'status' });
+  private readonly old = el('div', { class: 'outdated', role: 'status', hidden: '' });
   private said = 0;
   private hush = 0;
   private readonly box = this.attachShadow({ mode: 'open' });
@@ -54,7 +55,7 @@ export abstract class Card<C extends object> extends HTMLElement {
     print_font();
     const link = this.link = new Link(this.ha, (s) => this.news(s), (why) => this.say(why || this.t('off_line')));
     this.windows = new Windows(link, (w) => this.t(w), (text) => this.say(text), () => { if (this.link?.state) this.show(this.link.state); });
-    this.box.replaceChildren(el('style', {}, STYLE), el('ha-card' as 'div', {}, this.open(link, this.windows), this.note), this.windows.dialog, this.windows.look.root);
+    this.box.replaceChildren(el('style', {}, STYLE), el('ha-card' as 'div', {}, this.old, this.open(link, this.windows), this.note), this.windows.dialog, this.windows.look.root);
   }
   private stop(): void {
     clearTimeout(this.hush);
@@ -64,6 +65,9 @@ export abstract class Card<C extends object> extends HTMLElement {
     this.link = this.windows = null;
   }
   private news(s: State): void {
+    const old = !!s.version && s.version !== VERSION;
+    if (old && this.old.hidden) this.old.replaceChildren(el('span', {}, this.t('outdated')), click(el('button', { class: 'main' }, this.t('reload')), () => location.reload()));
+    this.old.hidden = !old;
     this.show(s);
     this.windows?.follow(s);
     if (s.note && s.note_at > this.said) {

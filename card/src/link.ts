@@ -9,6 +9,8 @@ export interface State {
   record: { uri: string; name: string; artist: string; size: number; rpm: number; sides: number; image: string | null; favorite: boolean } & Worn | null;
   groove: { secs: number; cuts: Cut[] } | null;
   tone: Tone; trouble: string;
+  /// The version of the integration; a page that was open during an update still has the older cards.
+  version?: string;
   /// The user's records at Discogs: whether they are shown, how often the list has changed, and when it was read.
   collection: { on: boolean; rev: number; busy: boolean; at: number | null; trouble: string };
 }
@@ -78,7 +80,7 @@ export class Link {
   pages(id: string, scans = false): Promise<string[]> { return this.hass.connection.sendMessagePromise({ type: 'kayato/pages', release: id, scans }); }
   /// For each picture of a sleeve all versions of it.
   takes(uri: string): Promise<Take[][]> { return this.hass.connection.sendMessagePromise({ type: 'kayato/takes', uri }); }
-  prints(uri: string): Promise<Prints> { return this.hass.connection.sendMessagePromise({ type: 'kayato/prints', uri }); }
+  prints(uri: string, quick = false): Promise<Prints> { return this.hass.connection.sendMessagePromise({ type: 'kayato/prints', uri, quick }); }
   measure(key: string): Promise<Measure | null> { return this.hass.connection.sendMessagePromise({ type: 'kayato/measure', key }); }
   titles(uri: string): Promise<Title[]> { return this.hass.connection.sendMessagePromise({ type: 'kayato/titles', uri }); }
   /// Puts a record of the collection on. When it is not sure which album it is, what was found comes back.

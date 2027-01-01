@@ -29,7 +29,7 @@ from homeassistant.loader import async_get_integration
 from . import api, look
 from .archive import is_archive, is_discogs
 from .collection import PREFIX, Collection
-from .const import CONF_ARCHIVES, CONF_COLLECTION, CONF_KEY, CONF_LIMIT, CONF_PLAYER, CONF_USER, DOMAIN, FILES, MUSIC
+from .const import CONF_ARCHIVES, CONF_COLLECTION, CONF_KEY, CONF_LIMIT, CONF_PLAYER, CONF_USER, DOMAIN, FILES, MUSIC, VERSION
 from .favorites import Favorites, kind_of
 from .finder import Barred, Finder, Gone
 from .music import Music
@@ -188,6 +188,7 @@ class Kayato:
         if state["groove"]:
             for cut in state["groove"]["cuts"]:
                 cut["favorite"] = cut["uri"] in self.favorites
+        state["version"] = VERSION
         state["tone"], state["trouble"] = asdict(self.sound.tone), self.sound.trouble
         state["collection"] = self.collection.state()
         state["shelf"], state["logo"], state["favorites"] = self.shelf.count, self.logo, self.hearts

@@ -287,4 +287,8 @@ def test_the_picture_covers_the_whole_record_or_its_middle(world):
         await w.shelf.spread(URI, 0, False)
         assert w.shelf.worn(URI, 0, 30)["ink"] is None and w.shelf.worn(URI, 0, 30)["labels"][0]
         assert (await w.shelf.prints(URI))["whole"] == [False]
+        # the keys do not wait for the catalogues
+        n = len(w.session.asked)
+        quick = await w.shelf.prints(URI, True)
+        assert quick["busy"] and quick["whole"] == [False] and [x["id"] for x in quick["list"]][:2] == [ar.PRINTED, ar.COVER] and len(w.session.asked) == n
     asyncio.run(go())

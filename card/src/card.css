@@ -1,6 +1,8 @@
 :host { display: block; }
 [hidden] { display: none !important; }
 ha-card { display: block; background: none; border: none; box-shadow: none; }
+.outdated { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 8px; padding: 10px 14px; border-radius: 10px; background: var(--secondary-background-color); color: var(--primary-text-color); }
+.outdated span { flex: 1 1 200px; }
 .stack { position: relative; container-type: inline-size; }
 .deck { position: relative; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .deck canvas { position: absolute; left: 0; bottom: 0; display: block; }
