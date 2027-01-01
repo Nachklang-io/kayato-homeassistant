@@ -48,6 +48,13 @@ class Sleeve:
     own: ar.Art = field(default_factory=ar.Art)
     # the words for the vinyl that a hand has set
     dye: str = ""
+    # side -> the picture on it that a hand has chosen, see `archive.is_print`
+    prints: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def theirs(self) -> set[str]:
+        """The releases at Discogs that chosen pictures belong to."""
+        return {r for p in self.prints.values() if ar.is_number(r := p.partition("/")[0])}
 
     @property
     def art(self) -> ar.Art:
@@ -80,6 +87,8 @@ class Shelf:
         self._albums: dict[str, Album] = {}
         self._lists: dict[str, tuple[float, list[ar.Version]]] = {}
         self._jobs: dict[str, asyncio.Task[None]] = {}
+        # the pictures of releases at Discogs, by their place, and when they came
+        self._seen: dict[str, tuple[float, dict[int, str]]] = {}
 
     def saved(self) -> dict[str, Any]:
         """For the storage."""
@@ -146,9 +155,30 @@ class Shelf:
         # Discogs' pictures must not be shown for longer than six hours without asking again
         return art.lasting() if art.discogs and time.monotonic() - self._came.get(s.uri, -FRESH) >= FRESH else art
 
+    def _known(self, release: str) -> bool:
+        return time.monotonic() - self._seen.get(release, (-FRESH, {}))[0] < FRESH
+
+    def _print(self, s: Sleeve, side: int) -> str:
+        """The picture on a side: the chosen one as soon as it is there, else what was found by itself."""
+        pick, art = s.prints.get(str(side), ""), self._art(s)
+        if not pick or not self._enabled():
+            return art.label(side)
+        if pick == ar.PRINTED:
+            return ""
+        if pick == ar.BACK:
+            return art.pages[1] if art.back and len(art.pages) > 1 else art.label(side)
+        if pick == ar.COVER:
+            return art.pages[0] if art.pages else s.image or ""
+        if ar.is_archive(pick):
+            return pick
+        release, _, at = pick.partition("/")
+        return (self._seen[release][1].get(int(at), "") if self._known(release) else "") or art.label(side)
+
     def _wants(self, s: Sleeve) -> bool:
         if kind_of(s.uri) != "album":  # nobody has ever pressed it
             return False
+        if any(not self._known(r) for r in s.theirs):
+            return True
         if s.art.discogs:
             return time.monotonic() - self._came.get(s.uri, -FRESH) >= FRESH
         if s.pick and s.pick != ar.OWN:
@@ -177,6 +207,9 @@ class Shelf:
                 art, short = await self._finder.look(a.ask, s.auto.lasting())
                 s.auto = s.auto.lasting().newer(art)
             self._came[s.uri] = time.monotonic()
+            for release in s.theirs:
+                if not self._known(release):
+                    self._seen[release] = time.monotonic(), dict(enumerate(await self._finder.seen(release)))
         except Gone as e:
             _LOGGER.debug("%s: %s", s.name, e)
             short = True
@@ -194,7 +227,7 @@ class Shelf:
         if uri:
             self.seek(uri)
         for s in self.row():
-            if s.art.discogs:
+            if s.art.discogs or s.theirs:
                 self.seek(s.uri)
 
     # -- hands -------------------------------------------------------------------------------------------------------
@@ -210,7 +243,8 @@ class Shelf:
         s = await self._sleeve(uri)
         if s.pick == pick:
             return
-        s.pick, s.own = pick, ar.Art()
+        # another pressing has other labels
+        s.pick, s.own, s.prints = pick, ar.Art(), {}
         s.front = any(v.id == pick and not v.fits for v in self._lists.get(uri, (0, []))[1])
         self._came.pop(uri, None)
         if job := self._jobs.pop(uri, None):
@@ -228,6 +262,39 @@ class Shelf:
         """Sets the colour of the vinyl for good; empty: as the pressing."""
         (await self._sleeve(uri)).dye = dye
         self._news(uri)
+
+    async def imprint(self, uri: str, side: int, pick: str) -> None:
+        """Sets the picture on a side for good; empty: as it is found."""
+        s = await self._sleeve(uri)
+        s.prints = {**{k: v for k, v in s.prints.items() if k != str(side)}, **({str(side): pick} if pick else {})}
+        self.seek(uri)
+        self._news(uri)
+
+    async def prints(self, uri: str) -> dict[str, Any]:
+        """The pictures to choose from for the sides of a record, as they will look on it."""
+        s = await self._sleeve(uri)
+        sides, art = len((await self.pressed(uri)).sides), self._art(s)
+        found: list[tuple[str, str]] = []
+        short = False
+        if self._enabled() and kind_of(uri) == "album" and s.pick != ar.OWN:
+            found, short = await self._finder.prints(art.release or next((r for p in art.pages if (r := ar.release_in(p))), ""), art.discogs)
+        for pick, at in found:
+            release, _, n = pick.partition("/")
+            if ar.is_number(release):
+                # what is chosen now is there at once
+                self._seen.setdefault(release, (time.monotonic(), {}))[1][int(n)] = at
+        whole = any((d := vinyl.read(s.dye or art.dye(i))) and d.look == "picture" for i in range((sides + 1) // 2))
+        form = "disc" if whole else "label:0"
+        cover = art.pages[0] if art.pages else s.image
+        if whole and cover and self._enabled():
+            found += [(ar.COVER, cover), *([(ar.BACK, art.pages[1])] if art.back and len(art.pages) > 1 else [])]
+        elif not whole:
+            found.insert(0, (ar.PRINTED, ""))
+        return {
+            "short": short, "busy": uri in self.busy, "round": whole,
+            "sides": [{"pick": s.prints.get(str(i), ""), "auto": self._pictures.path(art.label(i) or (cover if whole else None), form)} for i in range(sides)],
+            "list": [{"id": pick, "from": pick if pick in (ar.COVER, ar.BACK, ar.PRINTED) else "archive" if ar.is_archive(at) else "discogs", "image": self._pictures.path(at, form)} for pick, at in found],
+        }
 
     async def versions(self, uri: str) -> AsyncIterator[dict[str, Any]]:
         """The pressings to choose from, more with every step."""
@@ -293,7 +360,7 @@ class Shelf:
         art = self._art(s)
         words = s.dye or art.dye(disc)
         dye = vinyl.read(words)
-        real = [art.label(disc * 2 + i) for i in (0, 1)]
+        real = [self._print(s, disc * 2 + i) for i in (0, 1)]
         ink = None
         if dye:
             ink = {**dye.as_dict(), "seed": zlib.crc32(f"{uri}|{disc}".encode()) % 100003}

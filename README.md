@@ -35,7 +35,7 @@ Everybody who opens the dashboard sees the same record, the same needle and the 
 | Where | What happens |
 |---|---|
 | Full screen key below | the turntable fills the screen, on a phone best held sideways; without the bar the key is at the top right |
-| Platter | choose a record; with one on it: titles, turn over, take off, pressing, vinyl colour |
+| Platter | choose a record; with one on it: titles, turn over, take off, pressing, label picture, vinyl colour |
 | Tonearm | take it by the head and lower it anywhere, it catches at the start of a title |
 | PLAY/STOP, ARM ELEVATION, SPEED | work as on the real one |
 | Deck beside the platter | shuts the cover; a click on the shut turntable opens it |
@@ -95,6 +95,7 @@ kept by KAYATO in Home Assistant; they are not those of Music Assistant or Spoti
 
 KAYATO looks for the real record of an album: its cover and back, its labels, which titles are on which side, and the colour
 of the vinyl. *Pressing* shows all that were found, and your choice is kept. *Vinyl colour* sets the colour by hand.
+*Label picture* chooses for each side which picture is on the record; it stays until you choose another pressing.
 
 This asks [MusicBrainz](https://musicbrainz.org) and the [Cover Art Archive](https://coverartarchive.org) for the name of the
 album and the artist. With your own free key for [Discogs](https://www.discogs.com/settings/developers) many more pressings,

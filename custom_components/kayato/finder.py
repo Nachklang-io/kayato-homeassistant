@@ -136,6 +136,28 @@ class Finder:
                 return [*art.pages, *filter(None, art.labels)], art.back
         return [], False
 
+    async def prints(self, release: str, discogs: str) -> tuple[list[tuple[str, str]], bool]:
+        """All pictures of labels or discs of one pressing, each with the words that stand for it; and whether somebody did not answer."""
+        out: list[tuple[str, str]] = []
+        # Discogs does not say what a picture shows: those that do not look like a label come last
+        rest: list[tuple[str, str]] = []
+        short, same = False, discogs
+        try:
+            if ar.is_id(release):
+                out += [(at, at) for at in ar.on_record(await self._pics(f"/release/{release}/"))]
+                if not same and self._key():
+                    same = ar.read_about(await self._mb(f"/release/{release}?inc=url-rels"))[1]
+        except Gone:
+            short = True
+        try:
+            if same and self._key():
+                for i, at in enumerate((await self.seen(same))[:12]):
+                    got = await self._pictures.get(at)
+                    (out if got and await asyncio.to_thread(look.is_round, got[1]) else rest).append((f"{same}/{i}", at))
+        except Gone:
+            short = True
+        return [*out, *rest], short
+
     async def takes(self, pages: list[str], discogs: str, own: str | None) -> list[list[str]]:
         """Every picture of `pages` with what else shows the same: other scans, Discogs' main picture, the music service's cover (`own`)."""
         if not pages:

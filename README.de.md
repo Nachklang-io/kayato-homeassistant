@@ -35,7 +35,7 @@ Alle, die das Dashboard öffnen, sehen auf jeder Karte dieselbe Platte, dieselbe
 | Wo | Was geschieht |
 |---|---|
 | Vollbild-Taste darunter | der Plattenspieler füllt den Bildschirm, am Handy am besten quer; ohne die Leiste sitzt die Taste oben rechts |
-| Plattenteller | Platte auswählen; liegt eine auf: Titel, umdrehen, abnehmen, Pressung, Vinylfarbe |
+| Plattenteller | Platte auswählen; liegt eine auf: Titel, umdrehen, abnehmen, Pressung, Aufdruck, Vinylfarbe |
 | Tonarm | am Kopf nehmen und irgendwo absenken, am Anfang eines Titels rastet er ein |
 | PLAY/STOP, ARM ELEVATION, SPEED | funktionieren wie am echten Gerät |
 | Fläche neben dem Teller | schließt die Haube; ein Klick auf das geschlossene Gerät öffnet sie |
@@ -99,6 +99,7 @@ oder Spotify.
 
 KAYATO sucht zu einem Album die echte Platte: Cover und Rückseite, Mittelbilder, welche Titel auf welcher Seite sind und die
 Farbe des Vinyls. *Pressung* zeigt alle gefundenen, und deine Wahl bleibt gespeichert. *Vinylfarbe* setzt die Farbe von Hand.
+*Aufdruck* wählt je Seite, welches Bild auf der Platte ist; die Wahl bleibt, bis du eine andere Pressung nimmst.
 
 Dafür werden [MusicBrainz](https://musicbrainz.org) und das [Cover Art Archive](https://coverartarchive.org) nach Album und
 Künstler gefragt. Mit deinem eigenen, kostenlosen Schlüssel für [Discogs](https://www.discogs.com/settings/developers) werden

@@ -19,6 +19,8 @@ export interface Worn { labels: (string | null)[]; ink: Dye | null; dye: string;
 /// A sleeve in the record stand.
 /// One version of a picture, and how large it is at its source.
 export interface Take { src: string; from: 'archive' | 'discogs' | 'music' }
+/// The pictures that can be on a record: what lies on each side, and what there is to choose from.
+export interface Prints { short: boolean; busy: boolean; round: boolean; sides: { pick: string; auto: string | null }[]; list: { id: string; from: 'archive' | 'discogs' | 'cover' | 'back' | 'printed'; image: string | null }[] }
 export interface Measure { width: number; height: number; original: boolean }
 export interface Sleeve { uri: string; name: string; artist: string; year: number | null; size: number; pages: string[]; pick: string; discogs: string; busy: boolean; played: boolean; favorite: boolean; /** the front as a small picture */ small?: string | null;
   /// A record of the collection: its number at Discogs, its colour or edition, its album in Music Assistant, or why there is none.
@@ -76,6 +78,7 @@ export class Link {
   pages(id: string, scans = false): Promise<string[]> { return this.hass.connection.sendMessagePromise({ type: 'kayato/pages', release: id, scans }); }
   /// For each picture of a sleeve all versions of it.
   takes(uri: string): Promise<Take[][]> { return this.hass.connection.sendMessagePromise({ type: 'kayato/takes', uri }); }
+  prints(uri: string): Promise<Prints> { return this.hass.connection.sendMessagePromise({ type: 'kayato/prints', uri }); }
   measure(key: string): Promise<Measure | null> { return this.hass.connection.sendMessagePromise({ type: 'kayato/measure', key }); }
   titles(uri: string): Promise<Title[]> { return this.hass.connection.sendMessagePromise({ type: 'kayato/titles', uri }); }
   /// Puts a record of the collection on. When it is not sure which album it is, what was found comes back.

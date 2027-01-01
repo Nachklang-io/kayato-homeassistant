@@ -1,7 +1,7 @@
 /// The dialogs that all cards share: records, titles, speakers, pressings, colours, sleeves and settings.
 import { LETTERS, click, clock, dial, el, heart, type Kids } from './dom';
 import { COLOURS, LOOKS, SWATCH, sample } from './ink';
-import { kind_of, type Album, type Favorites, type Kind, type Link, type Mix, type Sleeve, type State, type Tone, type Versions } from './link';
+import { kind_of, type Album, type Favorites, type Kind, type Link, type Mix, type Sleeve, type State, type Tone, type Prints, type Versions } from './link';
 import { prepare } from './logo';
 import { Look, type Seen } from './look';
 import type { Word } from './words';
@@ -71,7 +71,7 @@ export class Windows {
       el('div', { class: 'record' }, cover && click(el('button', { class: 'look', 'aria-label': this.t('look') }, el('img', { src: cover, alt: '' })), () => this.sleeve(r.pages.length ? r : { ...r, pages: [cover] })),
         el('div', {}, el('p', {}, r.artist), el('p', { class: 'dim' }, `${this.t('side')} ${LETTERS[s.side % 26]} · ${r.rpm > 40 ? 45 : '33⅓'} · ${clock(s.groove.secs)}`), r.dye && el('p', { class: 'dim' }, r.dye)), mark.root),
       el('div', { class: 'acts' }, (s.side ^ 1) < r.sides && click(el('button', {}, this.t('turn')), does('turn')), ...others.map((i) => click(el('button', {}, `${this.t('record')} ${i + 1}`), does('side', i * 2))),
-        click(el('button', {}, this.t('off')), does('off')), kind_of(r.uri) === 'album' && click(el('button', {}, this.t('pressing')), () => this.versions(r.uri, r.name)), click(el('button', {}, this.t('colour')), () => this.dye()),
+        click(el('button', {}, this.t('off')), does('off')), kind_of(r.uri) === 'album' && click(el('button', {}, this.t('pressing')), () => this.versions(r.uri, r.name)), kind_of(r.uri) === 'album' && click(el('button', {}, this.t('imprint')), () => this.imprint(r.uri, s.side)), click(el('button', {}, this.t('colour')), () => this.dye()),
         click(el('button', { class: 'main' }, this.t('other')), () => this.choose())),
       el('div', { class: 'list' }, ...s.groove.cuts.map((c, i) => {
         const h = this.heart((on) => this.link.favor(c.uri, on));
@@ -149,6 +149,26 @@ export class Windows {
     this.end();
     this.show(`${this.t('pressing')} · ${name}`, head, filter, grid, source);
     this.leave = this.link.versions(uri, (v) => { last = v; draw(); });
+  }
+  /// Which picture is on the label of a side, or on the whole side of a picture disc.
+  imprint(uri: string, side: number): void {
+    const head = el('p', { class: 'dim', role: 'status' }, this.t('loading')), tabs = el('div', { class: 'acts' }), grid = el('div', { class: 'grid prints' }), source = el('p', { class: 'dim' });
+    let got: Prints | null = null;
+    const draw = (): void => {
+      if (!got) return;
+      const g = got, now = g.sides[side] ?? g.sides[side = 0];
+      if (!now) return;
+      head.textContent = g.short ? this.t('versions_short') : g.busy ? this.t('versions_busy') : g.list.some((x) => x.from !== 'printed') ? '' : this.t('no_imprint');
+      tabs.replaceChildren(...g.sides.map((_, i) => click(el('button', { 'aria-pressed': String(i === side) }, `${this.t('side')} ${LETTERS[i % 26]}`), () => { side = i; draw(); })));
+      const tile = (id: string, note: string, image: string | null): HTMLElement => click(el('button', { class: 'album', 'aria-current': String(id === now.pick) }, el('div', { class: 'pic' }, image ? el('img', { src: image, alt: '', loading: 'lazy' }) : el('div', { class: 'blank' })), el('span', {}, note)),
+        () => { now.pick = id; this.link.do('imprint', { uri, side, pick: id }); draw(); });
+      grid.replaceChildren(tile('', this.t('auto'), now.auto), ...g.list.map((x) => tile(x.id, this.t(`f_${x.from}`), x.image)));
+      source.replaceChildren(...(g.list.some((x) => x.from === 'discogs') ? [el('a', { href: 'https://www.discogs.com', target: '_blank', rel: 'noopener' }, 'Data provided by Discogs')] : []));
+    };
+    this.end();
+    const turn = this.asked;
+    this.show(this.t('imprint'), head, tabs, grid, source);
+    this.link.prints(uri).then((p) => { if (turn === this.asked) { got = p; draw(); } }, (e) => { if (turn === this.asked) head.textContent = e?.message ?? this.t('off_line'); });
   }
   /// The colour of the vinyl: as the pressing has it, black, or put together by hand.
   dye(): void {

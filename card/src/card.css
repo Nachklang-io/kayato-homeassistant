@@ -65,6 +65,7 @@ a { color: var(--primary-color); }
 .only input { width: 20px; height: 20px; margin: 0; accent-color: var(--primary-color); }
 .acts button[aria-pressed='true'] { outline: 2px solid #ddb866; outline-offset: -2px; }
 .acts.mid { justify-content: center; align-items: center; }
+.prints .album img, .prints .album .blank { border-radius: 50%; }
 .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 8px; }
 .swatches button { aspect-ratio: 1; max-width: 48px; padding: 0; border-radius: 50%; border: 1px solid var(--divider-color); }
 .swatches button[aria-pressed='true'] { outline: 3px solid #ddb866; outline-offset: 2px; }

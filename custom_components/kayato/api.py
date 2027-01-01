@@ -15,7 +15,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 
 from . import noises, vinyl
-from .archive import is_discogs, is_pick
+from .archive import is_discogs, is_pick, is_print
 from .const import DOMAIN
 from .favorites import KINDS, ORDERS, kind_of
 from .record import LEAD_IN
@@ -65,6 +65,13 @@ def is_pick_or_fail(s: str) -> str:
     return s
 
 
+def is_print_or_fail(s: str) -> str:
+    """A picture that can be on a record."""
+    if not is_print(s):
+        raise vol.Invalid("no picture of a record")
+    return s
+
+
 # what a card may ask for, and the value that goes with it
 DOES: dict[str, Any] = {
     "volume": SHARE, "lid": bool, "fast": bool, "start": None, "stop": None, "step": vol.In([-1, 1]),
@@ -75,6 +82,8 @@ DOES: dict[str, Any] = {
     "ear": vol.All(vol.Coerce(float), vol.Range(min=-3, max=8)), "print": bool,
     # which pressing of an album, and the colour of its vinyl: None as the pressing says
     "version": {vol.Required("uri"): str, vol.Required("id"): vol.Any("", vol.All(str, is_pick_or_fail))},
+    # the picture on a side of a record; empty: as it is found
+    "imprint": {vol.Required("uri"): str, vol.Required("side"): vol.All(int, vol.Range(min=0, max=63)), vol.Required("pick"): vol.Any("", vol.All(str, is_print_or_fail))},
     "dye": {vol.Required("uri"): str, vol.Required("mix"): vol.Any(None, {vol.Required("look"): vol.In(vinyl.LOOKS), vol.Required("first"): COLOUR, vol.Required("second"): COLOUR, vol.Required("through"): bool})},
 }
 
@@ -144,6 +153,8 @@ async def do(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
             kayato.favored()
         case "version":
             await kayato.shelf.choose(value["uri"], value["id"])
+        case "imprint":
+            await kayato.shelf.imprint(value["uri"], value["side"], value["pick"])
         case "dye":
             mix = value["mix"]
             await kayato.shelf.stain(value["uri"], vinyl.say(mix["look"], mix["first"], mix["second"], mix["through"]) if mix else "")
@@ -215,6 +226,13 @@ async def pages(hass: HomeAssistant, connection: websocket_api.ActiveConnection,
 async def takes(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """The versions of each picture of a sleeve."""
     connection.send_result(msg["id"], await _kayato(hass).takes(msg["uri"]))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "kayato/prints", vol.Required("uri"): vol.All(str, vol.Length(max=500))})
+@websocket_api.async_response
+async def prints(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """The pictures that can be on the sides of a record."""
+    connection.send_result(msg["id"], await _kayato(hass).shelf.prints(msg["uri"]))
 
 
 @websocket_api.websocket_command({vol.Required("type"): "kayato/measure", vol.Required("key"): vol.All(str, vol.Length(max=64))})
@@ -329,7 +347,7 @@ class SoundView(HomeAssistantView):
 @callback
 def register(hass: HomeAssistant) -> None:
     """Once for the life of Home Assistant."""
-    for command in (subscribe, do, search, players, stand, match, matched, lay, titles, pages, takes, measure, favorites, versions, logo):
+    for command in (subscribe, do, search, players, stand, match, matched, lay, titles, pages, takes, prints, measure, favorites, versions, logo):
         websocket_api.async_register_command(hass, command)
     hass.http.register_view(CoverView(hass))
     hass.http.register_view(SoundView(hass))

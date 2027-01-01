@@ -200,3 +200,54 @@ def test_a_new_key_is_used_at_once(world):
         w.shelf.forget()
         assert len([x async for x in w.shelf.versions(URI)][-1]["list"]) == 6
     asyncio.run(go())
+
+
+def test_the_picture_on_each_side_is_chosen_and_kept(world):
+    async def go():
+        w = world("secret")
+        await w.shelf.record(URI)
+        await w.quiet()
+        def labels(x=w):
+            return [p and x.behind(p)[0].rsplit("/", 1)[1] for p in x.shelf.worn(URI, 0, 30)["labels"]]
+        await w.shelf.choose(URI, "502")
+        await w.quiet()
+        got = await w.shelf.prints(URI)
+        ids = [x["id"] for x in got["list"]]
+        assert ids == [ar.PRINTED, "502/2", "502/3", "502/0", "502/1"] and not got["short"] and not got["round"] and len(got["sides"]) == 2
+        assert labels() == ["502-label.jpg?2", "502-label.jpg?3"]
+        await w.shelf.imprint(URI, 0, "502/3")
+        assert labels() == ["502-label.jpg?3", "502-label.jpg?3"] and (await w.shelf.prints(URI))["sides"][0]["pick"] == "502/3"
+        # kept after a restart, but nothing of Discogs itself
+        kept = json.dumps(w.shelf.saved())
+        assert "i.discogs" not in kept and "502/3" in kept
+        again = world("secret")
+        again.shelf.restore(json.loads(kept))
+        again.shelf.tend(URI)
+        await again.quiet()
+        assert labels(again) == ["502-label.jpg?3", "502-label.jpg?3"] and not again.shelf._wants(again.shelf.sleeves[URI])
+        await w.shelf.imprint(URI, 1, ar.PRINTED)
+        assert labels() == ["502-label.jpg?3", None]
+        await w.shelf.imprint(URI, 0, "")
+        assert labels() == ["502-label.jpg?2", None]
+        # another pressing has other labels; those of the archive need no asking
+        await w.shelf.choose(URI, "")
+        await w.quiet()
+        assert labels() == ["labelA-1200.jpg", "labelB-1200.jpg"]
+        other = next(x["id"] for x in (await w.shelf.prints(URI))["list"] if "labelB" in x["id"])
+        await w.shelf.imprint(URI, 0, other)
+        assert labels() == ["labelB-1200.jpg"] * 2 and ar.is_print(other)
+        # a picture disc may show its sleeve
+        await w.shelf.choose(URI, "503")
+        await w.quiet()
+        got = await w.shelf.prints(URI)
+        assert got["round"] and [x["id"] for x in got["list"]][-1] == ar.COVER and w.behind(got["list"][0]["image"])[1] == "disc"
+        await w.shelf.imprint(URI, 1, ar.COVER)
+        assert w.behind(w.shelf.worn(URI, 0, 30)["ink"]["faces"][1])[1] == "disc"
+        w.on = False
+        assert w.shelf.worn(URI, 0, 30)["labels"] == [None, None]
+    asyncio.run(go())
+
+
+def test_only_what_stands_for_a_picture_can_be_chosen():
+    assert all(map(ar.is_print, ("502/3", ar.COVER, ar.BACK, f"{fake.CAA}/release/{fake.LP}/123-1200.jpg")))
+    assert not any(map(ar.is_print, ("", "502", "502/../3", "http://elsewhere/1.jpg", f"{fake.CAA}/release/{fake.LP}/../x.jpg", f"{fake.IMG}/502.jpg")))

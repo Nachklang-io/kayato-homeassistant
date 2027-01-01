@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0
+
+- The picture on the record can be chosen for each side: touch the record, then "Label picture". There are all labels that the Cover Art Archive and Discogs have of your pressing, a printed one, and for picture discs the front and the back of the sleeve. The choice is remembered with the album; another pressing begins anew.
+
 ## 0.10.0
 
 - In full screen the key (i) tells how large a picture is at its source in pixels, where it comes from, and which version of it is seen.

@@ -200,6 +200,15 @@ def is_pick(s: str) -> bool:
     return s == OWN or is_id(s) or is_number(s)
 
 
+# chosen for a record instead of a picture of a label: the sleeve's front or back, or the label that the card prints itself
+COVER, BACK, PRINTED = "cover", "back", "printed"
+
+
+def is_print(s: str) -> bool:
+    """Whether it stands for a picture on a record: one of the archive by its address, one of Discogs by release and place, or one of the words."""
+    return s in (COVER, BACK, PRINTED) or bool(re.fullmatch(r"[0-9]{1,12}/[0-9]{1,2}|https://coverartarchive\.org/release/[0-9a-f-]{36}/[\w-]{1,40}\.jpg", s))
+
+
 def is_discogs(u: str) -> bool:
     """A picture at Discogs; it is never written to the disk."""
     return u.startswith("https://i.discogs.com/")
@@ -451,6 +460,15 @@ def release_in(u: str) -> str:
 def takes(pics: list[Pic], kind: str) -> list[str]:
     """All pictures that show the front, or the back, and nothing else: several people may have scanned it. Rough ones come last."""
     return [p.at for p in sorted(pics, key=lambda p: p.rough) if set(p.types) - {"Raw/Unedited", "Watermark"} == {kind}]
+
+
+def on_record(pics: list[Pic]) -> list[str]:
+    """All pictures of labels and discs, in the order of the sides as far as it is told."""
+    def place(p: Pic) -> tuple[bool, int]:
+        n = side_of(p.comment)
+        return p.rough, 99 if n is None else n
+
+    return list(dict.fromkeys(p.at for p in sorted(pics, key=place) if "Medium" in p.types and "Matrix/Runout" not in p.types))
 
 
 def _mark(w: str) -> int | None:
