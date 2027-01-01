@@ -52,7 +52,28 @@ s = re.sub(r"\bout\b", "outward", s)
 s = re.sub(r"stain\(skin == (Vinyl|Label) \? ink : ink_under, ([^;]*?)\)(\.xyz)?;", r"(skin == \1 ? stain(ink, \2) : stain(ink_under, \2))\3;", s)
 assert "ink : ink_under" not in s
 s = re.sub(r"label_print\(skin == Label \? art : under, ([^;]*)\);", r"skin == Label ? label_print(art, \1) : label_print(under, \1);", s)
+# the model can be turned in the room, where the light stays: a direction goes there and back through `room_of`
+s = s.replace("vec3 room(vec3 d, float soft) {\n", "vec3 room(vec3 d, float soft) {\n    d = room_of * d;\n", 1).replace("float windows(vec3 d) {\n", "float windows(vec3 d) {\n    d = room_of * d;\n", 1)
+a = s.index("float windows(")
+s = s[:a] + re.sub(r"vec3\((?:-0\.421, 0\.822, 0\.391|0\.60, 0\.70, -0\.387)\)", lambda m: f"({m.group(0)} * room_of)", s[a:]).replace("max(0.0, to.z)", "max(0.0, (room_of * to).z)").replace("max(0.0, to.y)", "max(0.0, (room_of * to).y)").replace("0.45 * n.y)", "0.45 * (room_of * n).y)")
+assert s.count("room_of") == 8, s.count("room_of")
+# the type plate on the back, which only the turned model shows
+a = "    if (skin == Brushed) n ="
+assert s.count(a) == 1
+s = s.replace(a, "    if (skin == 24) { base = look_up(plate, vec2((336.0 - p.x) / 70.0, (-3.0 - p.y) / 21.0)).xyz; metal = 0.55; soft = 0.35; }\n" + a)
+# what stands behind the turntable on the whole screen is seen again in metal, and in the cover (stage.ts)
+a = "    float sky = "
+assert s.count(a) == 1
+s = s.replace(a, "    if (metal > 0.0 && backed > 0.0) mirror += behind_it(to, soft) * (backed * metal * 0.5);\n" + a)
 head = """uniform vec4 u[ROWS];
+uniform mat3 room_of;
+uniform sampler2D plate;
+uniform sampler2D backdrop;
+uniform float backed;
+vec3 behind_it(vec3 to, float soft) {
+  vec3 d = room_of * to;
+  return textureLod(backdrop, vec2(0.5 + 0.48 * d.x, 0.5 - 0.48 * d.y), 1.0 + soft * 8.0).xyz;
+}
 uniform highp sampler2D raw_map;
 uniform highp sampler2DShadow map;
 vec4 look_up(sampler2D t, vec2 uv) { return texture(t, uv); }

@@ -64,6 +64,8 @@ class Kayato:
         self._sleeves: Store[dict[str, Any]] = Store(hass, 1, STORE)
         self._logos: Store[dict[str, str]] = Store(hass, 1, f"{DOMAIN}.logo")
         self.logo: str | None = None
+        self._backdrops: Store[dict[str, str]] = Store(hass, 1, f"{DOMAIN}.backdrop")
+        self.backdrop: str | None = None
         self.collection = Collection(self.finder, lambda words: self.music.search(words, 25), self._collected)
         self._matches: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.collection")
         self.favorites = Favorites()
@@ -85,6 +87,8 @@ class Kayato:
             self.favorites.restore(hearts)
         if logo := await self._logos.async_load():
             self.logo = self.pictures.give(b64decode(logo["png"]))
+        if backdrop := await self._backdrops.async_load():
+            self.backdrop = self.pictures.give(b64decode(backdrop["jpg"]), "backdrop", "image/jpeg")
         if sound := await self._sounds.async_load():
             self.sound.restore(sound)
         self.stack.runs_in = self.sound.tone.runs_in
@@ -191,7 +195,7 @@ class Kayato:
         state["version"] = VERSION
         state["tone"], state["trouble"] = asdict(self.sound.tone), self.sound.trouble
         state["collection"] = self.collection.state()
-        state["shelf"], state["logo"], state["favorites"] = self.shelf.count, self.logo, self.hearts
+        state["shelf"], state["logo"], state["backdrop"], state["favorites"] = self.shelf.count, self.logo, self.backdrop, self.hearts
         return state
 
     @callback
@@ -319,6 +323,23 @@ class Kayato:
             await self._logos.async_save({"png": png})
         self._changed()
 
+    async def set_backdrop(self, jpg: str | None) -> None:
+        """One's own picture behind the turntable on the full screen; None takes it away."""
+        if jpg is None:
+            self.backdrop = None
+            self.pictures.given.pop("backdrop", None)
+            await self._backdrops.async_remove()
+        else:
+            try:
+                data = b64decode(jpg, validate=True)
+            except ValueError:
+                data = b""
+            if not data or not await self.hass.async_add_executor_job(look.is_backdrop, data):
+                raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_backdrop")
+            self.backdrop = self.pictures.give(data, "backdrop", "image/jpeg")
+            await self._backdrops.async_save({"jpg": jpg})
+        self._changed()
+
     async def put(self, uri: str) -> None:
         """Fetches an album and lays it on."""
         self.stack.put(await self.shelf.record(uri))
@@ -440,6 +461,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: KayatoEntry) -> None:
     await Store(hass, 1, DOMAIN).async_remove()
     await Store(hass, 1, STORE).async_remove()
     await Store(hass, 1, f"{DOMAIN}.logo").async_remove()
+    await Store(hass, 1, f"{DOMAIN}.backdrop").async_remove()
     await Store(hass, 1, f"{DOMAIN}.favorites").async_remove()
     await Store(hass, 1, f"{DOMAIN}.sound").async_remove()
     await Store(hass, 1, f"{DOMAIN}.collection").async_remove()

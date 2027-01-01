@@ -16,6 +16,14 @@ export const ROWS_GLSL = `#define EYE 0
 #define MISC 59
 #define ROWS 60`;
 export const SURFACE_GLSL = `uniform vec4 u[ROWS];
+uniform mat3 room_of;
+uniform sampler2D plate;
+uniform sampler2D backdrop;
+uniform float backed;
+vec3 behind_it(vec3 to, float soft) {
+  vec3 d = room_of * to;
+  return textureLod(backdrop, vec2(0.5 + 0.48 * d.x, 0.5 - 0.48 * d.y), 1.0 + soft * 8.0).xyz;
+}
 uniform highp sampler2D raw_map;
 uniform highp sampler2DShadow map;
 vec4 look_up(sampler2D t, vec2 uv) { return texture(t, uv); }
@@ -51,6 +59,7 @@ const int Gap = 23;
 float hash2(float x, float y) { float v = sin(x * 127.1 + y * 311.7) * 43758.5453; return v - floor(v); }
 float edge(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 vec3 room(vec3 d, float soft) {
+    d = room_of * d;
     float y = d.y;
     float wall = 0.030 + 0.045 * max(0.0, y) + 0.05 * edge(-0.25 - soft, 0.1 + soft, y) * edge(0.5 + soft, 0.0 - soft * 0.5, y);
     float e = 0.012 + soft * 0.42;
@@ -63,6 +72,7 @@ vec3 room(vec3 d, float soft) {
     return vec3(1.0, 0.985, 0.95) * (wall + big * 2.3 * k * cross_bar + bar * 0.35 * k) + vec3(0.86, 0.93, 1.0) * (slim * 1.3 * k);
 }
 float windows(vec3 d) {
+    d = room_of * d;
     float s = d.x;
     return edge(0.5, 0.2, abs(d.y)) * (edge(-0.72, -0.66, s) * edge(-0.46, -0.52, s) + 0.8 * edge(0.30, 0.34, s) * edge(0.52, 0.47, s) + 0.35 * edge(-0.16, -0.10, s) * edge(0.05, 0.0, s));
 }
@@ -205,7 +215,7 @@ vec3 colour(int skin, vec3 p, vec3 n, vec3 see, vec3 local, float light, sampler
             float loud = 0.62 * (0.80 + 0.40 * quiet) * (1.0 + 0.22 * song) * (1.0 + 0.20 * lines);
             float cut = 0.78 + 0.44 * passages(turn, r, 9.0, 2.6);
             float gap = groove_gap(r + 0.4 * sin(turn));
-            vec3 h1 = normalize(u[SUN].xyz - see), h2 = normalize(vec3(0.60, 0.70, -0.387) - see);
+            vec3 h1 = normalize(u[SUN].xyz - see), h2 = normalize((vec3(0.60, 0.70, -0.387) * room_of) - see);
             float t1 = dot(h1, round) + 0.022 * song, t2 = dot(h2, round) - 0.018 * song;
             float fan1 = exp(-t1 * t1 * 150.0) * 0.17 + exp(-t1 * t1 * 18.0) * 0.012, fan2 = exp(-t2 * t2 * 240.0) * 0.085 + exp(-t2 * t2 * 30.0) * 0.006;
             vec3 warm = vec3(1.0 + 0.8 * t1, 0.98, 0.95 - 0.8 * t1);
@@ -214,7 +224,7 @@ vec3 colour(int skin, vec3 p, vec3 n, vec3 see, vec3 local, float light, sampler
                 vec4 v = (skin == Vinyl ? stain(ink, local, skin == VinylUnder) : stain(ink_under, local, skin == VinylUnder));
                 float deep = max(v.x, max(v.y, v.z)) * v.w;
                 base = v.xyz * v.w * (gap > 0.5 ? 0.62 + 0.26 * loud + 0.20 * cut : 1.12);
-                extra = extra * (1.0 - 0.35 * clamp(deep * 2.4, 0.0, 1.0)) + v.xyz * (0.10 * v.w * light * edge(0.2, 0.9, dot(normalize(see + n * (2.0 * max(0.0, -dot(n, see)))), vec3(-0.421, 0.822, 0.391))));
+                extra = extra * (1.0 - 0.35 * clamp(deep * 2.4, 0.0, 1.0)) + v.xyz * (0.10 * v.w * light * edge(0.2, 0.9, dot(normalize(see + n * (2.0 * max(0.0, -dot(n, see)))), (vec3(-0.421, 0.822, 0.391) * room_of))));
             }
             soft = gap > 0.5 ? 0.10 : 0.03;
             vec2 cell = vec2(floor(r * 1.4), floor(turn * r * 0.7));
@@ -236,6 +246,7 @@ vec3 colour(int skin, vec3 p, vec3 n, vec3 see, vec3 local, float light, sampler
         vec4 c = look_up(strip, uv);
         base = mix(base, u[PAINT].w > 0.5 ? vec3(0.47, 0.32, 0.12) : vec3(0.007, 0.007, 0.007), c.w);
     }
+    if (skin == 24) { base = look_up(plate, vec2((336.0 - p.x) / 70.0, (-3.0 - p.y) / 21.0)).xyz; metal = 0.55; soft = 0.35; }
     if (skin == Brushed) n = normalize(n + vec3(0.0, (hash2(floor(p.y * 9.0), 7.0) - 0.5) * 0.12, 0.0));
     if (skin == Alu || skin == Chrome) { 
         float r = length(vec2(p.x - HUB_X, p.z - HUB_Z));
@@ -248,8 +259,9 @@ vec3 colour(int skin, vec3 p, vec3 n, vec3 see, vec3 local, float light, sampler
     float face = max(0.0, -dot(n, see)), back = 1.0 - face, rise = back * back * back * back * back;
     vec3 to = normalize(see + n * (2.0 * face));
     vec3 mirror = (soft < 0.45 && skin != Vinyl && skin != VinylUnder ? around(p + n * 0.3, to, soft, art, ink) : room(to, soft))
-        + vec3(1.0, 1.0, 1.0) * (metal * (windows(to) * 0.55 * (1.0 - soft) + 0.10 + 0.16 * max(0.0, to.z) + 0.10 * max(0.0, to.y)));
-    float sky = (0.55 + 0.45 * n.y) * dark, sun = max(0.0, dot(n, u[SUN].xyz)) * light;
+        + vec3(1.0, 1.0, 1.0) * (metal * (windows(to) * 0.55 * (1.0 - soft) + 0.10 + 0.16 * max(0.0, (room_of * to).z) + 0.10 * max(0.0, (room_of * to).y)));
+    if (metal > 0.0 && backed > 0.0) mirror += behind_it(to, soft) * (backed * metal * 0.5);
+    float sky = (0.55 + 0.45 * (room_of * n).y) * dark, sun = max(0.0, dot(n, u[SUN].xyz)) * light;
     vec3 dull = base * ((1.0 - metal) * (sky * 0.42 + sun * 2.1));
     float strong = (0.045 + 0.955 * rise * (1.0 - soft * 0.75)) * (1.0 - metal);
     vec3 shine = base * metal + vec3(strong, strong, strong);
@@ -269,7 +281,7 @@ vec4 pane(int i, vec3 p, vec3 see, sampler2D badge, sampler2D art, sampler2D ink
     float face = max(0.02, -dot(see, n)), x = 1.0 - face, bounce = 0.04 + 0.96 * x * x * x * x * x;
     vec3 glare = around(p + n * 0.2, normalize(see + n * (2.0 * face)), 0.012, art, ink) * (bounce * 0.8);
     float wipe = 0.5 + 0.5 * sin(s * 0.11 + 3.0 * sin(t * 0.021 + s * 0.004)) * sin(t * 0.07 + s * 0.013);
-    glare += vec3(1.0, 0.985, 0.95) * (0.006 * wipe * edge(0.55, 0.98, dot(normalize(see + n * (2.0 * face)), vec3(-0.421, 0.822, 0.391))));
+    glare += vec3(1.0, 0.985, 0.95) * (0.006 * wipe * edge(0.55, 0.98, dot(normalize(see + n * (2.0 * face)), (vec3(-0.421, 0.822, 0.391) * room_of))));
     float keep = 1.0 - 0.16 / max(0.35, face) * 0.9;
     float rim = min(min(s - t * u[PANES + i * 4 + 2].w, lon - s - t * u[PANES + i * 4 + 3].w), min(t, wid - t)), side = edge(1.9, 0.3, rim);
     vec3 col = vec3(0.020, 0.0185, 0.017) * ((1.0 - keep) * 2.0) + glare + vec3(0.62, 0.65, 0.70) * (side * 0.18 + edge(0.6, 0.2, rim) * 0.12);

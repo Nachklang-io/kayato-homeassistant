@@ -1,8 +1,11 @@
 """The words of the catalogues, as in KAYATO."""
 
-import pytest
+import io
 
-from custom_components.kayato import vinyl
+import pytest
+from PIL import Image
+
+from custom_components.kayato import look, vinyl
 
 
 def told(text, strict=False):
@@ -40,11 +43,23 @@ def test_two_records_of_two_colours():
 
 
 def test_what_the_card_puts_together_is_understood():
-    for look in vinyl.LOOKS[1:]:
+    for pattern in vinyl.LOOKS[1:]:
         for a in vinyl.COLOURS:
             for b in vinyl.COLOURS:
                 for through in (False, True):
                     if a != b:
-                        d = vinyl.read(vinyl.say(look, a, b, through))
-                        assert d and d.look == look and len(d.inks) == 2 and d.inks[1].thick == (vinyl.BARE.thick if b == "Clear" else 1.0)
+                        d = vinyl.read(vinyl.say(pattern, a, b, through))
+                        assert d and d.look == pattern and len(d.inks) == 2 and d.inks[1].thick == (vinyl.BARE.thick if b == "Clear" else 1.0)
     assert vinyl.read(vinyl.say("plain", "Black", "", False)) is None and vinyl.read(vinyl.say("plain", "Blue", "", True))
+
+
+def test_backdrop():
+    def made(form, size):
+        out = io.BytesIO()
+        Image.new("RGB", size).save(out, form)
+        return out.getvalue()
+
+    assert look.is_backdrop(made("JPEG", (2048, 900)))
+    assert not look.is_backdrop(made("PNG", (100, 100)))
+    assert not look.is_backdrop(made("JPEG", (3000, 100)))
+    assert not look.is_backdrop(made("JPEG", (200, 200))[:400])

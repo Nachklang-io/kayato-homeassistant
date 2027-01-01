@@ -3,12 +3,14 @@
 import { Mesh, Place, mul, sub, dot, type V3 } from './mesh';
 import * as pl from './pl333';
 import { Motion, TIP, ease } from './motion';
-import { FAR, OVER, SIDE, SUN, eye_up, frame_in, lens, panes, type Frame } from './view';
+import { FAR, OVER, SIDE, SUN, eye_up, frame_in, lens, panes, type Frame, type Lens } from './view';
+import { STRAIGHT, to_model, type Turned } from './spin';
+import { back, underside, without_gap } from './under';
 import { INK_GLSL, INK_PX, LOOKS, type Dye } from './ink';
 import { ROWS_GLSL, SURFACE_GLSL } from './surface.glsl';
 
-export type Slot = 'badge' | 'label' | 'under' | 'sticker' | 'strip' | 'ink' | 'ink_under';
-const SLOTS: Slot[] = ['badge', 'label', 'under', 'sticker', 'strip', 'ink', 'ink_under'];
+export type Slot = 'badge' | 'label' | 'under' | 'sticker' | 'strip' | 'ink' | 'ink_under' | 'plate' | 'backdrop';
+const SLOTS: Slot[] = ['badge', 'label', 'under', 'sticker', 'strip', 'ink', 'ink_under', 'plate', 'backdrop'];
 /// Parts of the model as the shader knows them.
 const DECK = 0, KNOBS = 1, YOKE = 2, DISC = 3, WAND = 4;
 
@@ -82,7 +84,21 @@ ${SURFACE_GLSL}
 uniform int part;
 uniform sampler2D badge, art, ink;
 in vec3 p; out vec4 result;
-void main() { result = pane(part, p, normalize(p - u[EYE].xyz), badge, art, ink); }`;
+void main() {
+  result = pane(part, p, normalize(p - u[EYE].xyz), badge, art, ink);
+  if (backed > 0.0) {
+    vec3 see = normalize(p - u[EYE].xyz), own = u[PANES + part * 4 + 3].xyz, m = dot(see, own) > 0.0 ? -own : own;
+    float face = max(0.02, -dot(see, m)), x = 1.0 - face;
+    vec3 back = behind_it(see + m * (2.0 * face), 0.0) * (backed * (0.11 + 0.89 * x * x * x * x * x));
+    result = vec4(result.xyz + back, 1.0 - (1.0 - result.w) * (1.0 - min(0.9, max(back.x, max(back.y, back.z)) * 1.5)));
+  }
+  if (part == 2) { // smoked blocks where the hinges hold the cover
+    vec3 f = p - u[PANES + 8].xyz;
+    float s = dot(f, u[PANES + 9].xyz) + 3.0, t = dot(f, u[PANES + 10].xyz), x = min(abs(s - 57.0), abs(s - 357.0)), in_it = edge(12.3, 11.9, x) * edge(24.3, 23.9, t);
+    vec3 smoke = vec3(0.012, 0.011, 0.010) + result.xyz * 0.6 + vec3(0.05) * edge(11.2, 11.8, x) + vec3(0.05) * edge(23.2, 23.8, t);
+    result = mix(result, vec4(smoke, 0.93), in_it);
+  }
+}`;
 const ALL = `${HEAD}void main() { gl_Position = vec4(vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 4.0 - 1.0, 0.0, 1.0); }`;
 const AGAIN = `${HEAD}uniform highp sampler2D lights; out vec4 result; void main() { result = texelFetch(lights, ivec2(gl_FragCoord.xy), 0); }`;
 const FINISH = `${HEAD}uniform highp sampler2D lights; out vec4 result;
@@ -126,6 +142,8 @@ class Program {
 interface Part { buffer: WebGLBuffer; way: WebGLVertexArrayObject; corners: number }
 interface Field { fbo: WebGLFramebuffer; texture: WebGLTexture }
 
+/// The turntable turned in space: its picture in pixels, the eye, and how it lies in the room.
+export interface Space { w: number; h: number; res: number; lens: Lens; turn: Turned }
 export interface StageOptions { samples: number; map: number }
 
 export class Stage {
@@ -146,12 +164,18 @@ export class Stage {
   private size = [0, 0];
   private was: Float32Array | null = null;
   private kept = false;
+  private lie: Turned = STRAIGHT;
+  /// How strongly the picture behind the turntable is mirrored; 0 without one.
+  private backed = 0;
   private changed = true;
   /// How the record is coloured: 0 black, 1 in a colour, 2 one can look through it, 3 a picture.
   private stained = 0;
   private painter: Program | null = null;
   private knobs = '';
   private there = 0;
+  /// The body as one sees it from above, and all round.
+  private bodies: Float32Array[] = [];
+  private round = false;
   private readonly samples: number;
   private readonly aniso: EXT_texture_filter_anisotropic | null;
 
@@ -195,13 +219,17 @@ export class Stage {
     pl.platter(deck);
     pl.yoke(yoke, o);
     pl.wand(wand, o);
-    this.give(DECK, deck);
+    const all = new Mesh();
+    underside(all);
+    back(all);
+    this.bodies = [deck.packed(), new Float32Array([...without_gap(deck.packed()), ...all.packed()])];
+    this.give(DECK, this.bodies[0]);
     this.give(YOKE, yoke);
     this.give(WAND, wand);
   }
 
-  private give(ix: number, mesh: Mesh): void {
-    const gl = this.gl, data = mesh.packed();
+  private give(ix: number, mesh: Mesh | Float32Array): void {
+    const gl = this.gl, data = mesh instanceof Mesh ? mesh.packed() : mesh;
     let part = this.parts[ix];
     if (!part) {
       part = this.parts[ix] = { buffer: gl.createBuffer()!, way: gl.createVertexArray()!, corners: 0 };
@@ -232,6 +260,8 @@ export class Stage {
     this.art.set(slot, t);
     this.changed = true;
   }
+  /// What stands behind the turntable, to be mirrored in it; null for nothing.
+  backdrop(from: HTMLCanvasElement | null): void { this.backed = from ? 1.6 : 0; if (from) this.picture('backdrop', from); this.changed = true; }
   private finer(): void {
     const gl = this.gl;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -308,15 +338,15 @@ export class Stage {
   }
 
   /// The rows of numbers that the shader reads; surface.glsl.ts names them.
-  private look(m: Motion, f: Frame, coarse: boolean): Float32Array {
+  private look(m: Motion, f: Frame, coarse: boolean, space: Space | null): Float32Array {
     const rows: number[] = [], row = (v: V3, w: number): void => { rows.push(v[0], v[1], v[2], w); };
-    const l = lens(eye_up(m.lid), f), [outer, inner] = m.grooves(), r = pl.needle_radius(m.yaw);
+    const l = space?.lens ?? lens(eye_up(m.lid), f), lie = space?.turn ?? STRAIGHT, [outer, inner] = m.grooves(), r = pl.needle_radius(m.yaw);
     row(l.eye, FAR);
     row(l.right, l.cx);
     row(l.up, l.cy);
     row(l.ahead, l.k);
     rows.push(Math.round(f.w * f.res), Math.round(f.h * f.res), m.spin, 0);
-    row(SUN, this.stained);
+    row(to_model(lie, SUN), this.stained);
     rows.push(0.0085, 0.0085, 0.0085, 1);
     // the groove under the raised needle
     const over = m.record !== 0 && m.act === 'none' && r < outer + 2 && r > inner - 4, d = sub(pl.needle(m.yaw), [pl.HUB_X, 0, pl.HUB_Z]);
@@ -324,8 +354,8 @@ export class Stage {
     rows.push(r, Math.atan2(d[2], d[0]), over ? Math.min(1, Math.max(0, (m.lift - 0.15) * 3)) : 0, cuts.length);
     const [at, all] = m.disc();
     rows.push(outer, cuts.length ? m.radius_at(m.long) - 0.4 : inner, m.record === 17 ? 45 : 50, m.record ? all : 0);
-    row(SIDE, 0);
-    row(OVER, 0);
+    row(to_model(lie, SIDE), 0);
+    row(to_model(lie, OVER), 0);
     const o = Place.flat([0, 0, 0]);
     for (const p of [o, o, pl.yoke_at(m.yaw), at, pl.wand_at(m.yaw, m.lift * TIP)]) for (const v of [p.at, p.ex, p.ey, p.ez]) row(v, 0);
     for (const p of panes(pl.LID_OPEN * ease(m.lid))) { row(p.at, p.long); row(p.u, p.wide); row(p.w, p.first); row(p.n, p.last); }
@@ -355,6 +385,7 @@ export class Stage {
   private use(p: Program, rows: Float32Array | null): void {
     this.gl.useProgram(p.id);
     if (rows) this.gl.uniform4fv(p.at('u'), rows);
+    if (p.at('room_of')) this.gl.uniformMatrix3fv(p.at('room_of'), false, this.lie.flat());
   }
   private bind(p: Program, name: string, unit: number, t: WebGLTexture, sampler: WebGLSampler | null = null): void {
     const gl = this.gl;
@@ -379,7 +410,10 @@ export class Stage {
     this.bind(this.solid, 'strip', 5, this.art.get('strip')!);
     this.bind(this.solid, 'ink', 6, ink);
     this.bind(this.solid, 'ink_under', 7, ink_under);
+    this.bind(this.solid, 'plate', 8, this.art.get('plate')!);
+    this.behind(this.solid, 9);
   }
+  private behind(p: Program, unit: number): void { this.bind(p, 'backdrop', unit, this.art.get('backdrop')!); this.gl.uniform1f(p.at('backed'), this.backed); }
   private maps(p: Program): void {
     this.bind(p, 'map', 0, this.map.texture, this.map.soft);
     this.bind(p, 'raw_map', 1, this.map.texture, this.map.raw);
@@ -404,11 +438,14 @@ export class Stage {
     gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
   }
 
-  /// Draws the turntable as `m` says, `high` points high at `res` pixels a point.
-  draw(m: Motion, high: number, res: number): void {
+  /// Draws the turntable as `m` says, `high` points high at `res` pixels a point; or turned in `space`.
+  draw(m: Motion, high: number, res: number, space: Space | null = null): void {
     const gl = this.gl;
     if (gl.isContextLost()) return;
-    const f = frame_in(m.lid, high, res);
+    const f = space ? { w: space.w, h: space.h, edge: 0, res: space.res } : frame_in(m.lid, high, res);
+    res = f.res;
+    this.lie = space?.turn ?? STRAIGHT;
+    if (this.round !== !!space) { this.round = !!space; this.give(DECK, this.bodies[space ? 1 : 0]); }
     // while a page is laid out the card may be next to nothing
     this.fit(Math.max(1, Math.round(f.w * res)), Math.max(1, Math.round(f.h * res)));
     const knobs = JSON.stringify([m.knobs, m.record === 17]);
@@ -425,7 +462,7 @@ export class Stage {
       pl.disc(d, Place.flat([0, 0, 0]), m.record);
       this.give(DISC, d);
     }
-    const rows = this.look(m, f, res < 1.6 && this.options.samples > 2), shows = rows[35], still = this.same(rows) && !this.changed;
+    const rows = this.look(m, f, (space ? space.lens.k / pl.PT : res) < 1.6 && this.options.samples > 2, space), shows = rows[35], still = this.same(rows) && !this.changed;
     this.changed = false;
     const label = this.art.get(m.back ? 'under' : 'label')!, under = this.art.get(m.back ? 'label' : 'under')!;
     const ink = this.art.get(m.back ? 'ink_under' : 'ink')!, ink_under = this.art.get(m.back ? 'ink' : 'ink_under')!;
@@ -483,6 +520,7 @@ export class Stage {
     this.bind(this.glass, 'badge', 2, this.art.get('badge')!);
     this.bind(this.glass, 'art', 3, label);
     this.bind(this.glass, 'ink', 4, ink);
+    this.behind(this.glass, 5);
     gl.bindVertexArray(this.empty);
     const eye: V3 = [rows[0], rows[1], rows[2]], ahead: V3 = [rows[12], rows[13], rows[14]];
     const order = panes(pl.LID_OPEN * ease(m.lid)).map((p, i) => ({ i, far: dot(sub([0, 1, 2].map((j) => p.at[j] + mul(p.u, p.long / 2)[j] + mul(p.w, p.wide / 2)[j]) as V3, eye), ahead) }));

@@ -161,6 +161,9 @@
     "not_set_up": {
       "message": "KAYATO is not set up."
     },
+    "no_backdrop": {
+      "message": "This is not a picture that can be used as a background."
+    },
     "no_logo": {
       "message": "This is not a picture that can be used as a logo."
     },

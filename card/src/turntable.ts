@@ -1,8 +1,10 @@
 /// The turntable on the card: follows the state in Home Assistant, draws while something moves, and takes hands.
 import * as pl from './pl333';
 import { ACT_SECS, Motion, REST } from './motion';
-import { ACROSS, MOST, eye_up, frame, ground, spot } from './view';
-import { Stage } from './stage';
+import { ACROSS, MOST, beside, eye_up, frame, ground, spot } from './view';
+import { Stage, type Space } from './stage';
+import { Spin } from './spin';
+import { plate } from './under';
 import type { Link, State } from './link';
 import { bitmap, label, type Bitmap } from './label';
 import { on_badge, on_strip } from './logo';
@@ -17,6 +19,12 @@ const FAVORITES = [385, 128, 28, 10];
 export class Turntable {
   readonly root = document.createElement('div');
   readonly m = new Motion();
+  readonly spin = new Spin();
+  /// The fingers on the turned model.
+  private readonly fingers = new Map<number, [number, number]>();
+  private moved_at = 0;
+  /// On the whole screen: where the usual picture has its place, and how much of its height the keys leave clear.
+  room = { x: 0, y: 0, w: 1, h: 1, clear: 1 };
   figures: Figures = { fps: 0, ms: 0, w: 0, h: 0 };
   private canvas: HTMLCanvasElement | null = null;
   private stage: Stage | null = null;
@@ -35,13 +43,14 @@ export class Turntable {
   private lean = 0;
   private reach: { x: number; y: number; far: boolean; key: Key | null } | null = null;
   private labels = '';
+  private backdrop: HTMLCanvasElement | null = null;
   private dyed = '';
   private logo: string | null | undefined;
   private readonly size = new ResizeObserver(() => this.fit());
   private readonly view = new IntersectionObserver((e) => { this.seen = e[e.length - 1].isIntersecting; if (this.seen) this.wake(); });
   private readonly shown = (): void => { this.last = 0; this.wake(); };
 
-  constructor(private readonly link: Link, private readonly file: (name: string) => string, private readonly quality: Quality, private readonly tell: { menu(): void; favorites(): void; no_webgl(why: string): void }) {
+  constructor(private readonly link: Link, private readonly file: (name: string) => string, private readonly quality: Quality, private readonly tell: { menu(): void; favorites(): void; no_webgl(why: string): void; back(): void; /** A tap beside it; true when something came of that. */ free(): boolean }) {
     this.root.className = 'deck';
     this.coarse = quality === 'low';
     this.size.observe(this.root);
@@ -50,11 +59,11 @@ export class Turntable {
     this.root.addEventListener('pointerdown', (e) => this.down(e));
     this.root.addEventListener('pointermove', (e) => this.move(e));
     this.root.addEventListener('pointerup', (e) => this.up(e));
-    this.root.addEventListener('pointercancel', () => this.cancel());
+    this.root.addEventListener('pointercancel', (e) => { this.lift(e); this.cancel(); });
     // a touch is done with when the finger lifts: the click that browsers send after it would hit the dialog it has just opened
     this.root.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     // the page scrolls over the turntable, but not while a finger holds the arm
-    this.root.addEventListener('touchstart', (e) => { if (e.touches.length === 1 && this.near(...this.point(e.touches[0]))) e.preventDefault(); }, { passive: false });
+    this.root.addEventListener('touchstart', (e) => { if (this.spin.active() || (e.touches.length === 1 && this.near(...this.point(e.touches[0])))) e.preventDefault(); }, { passive: false });
   }
   close(): void {
     cancelAnimationFrame(this.frame);
@@ -142,6 +151,8 @@ export class Turntable {
     for (const i of [0, 1]) stage.picture(i ? 'under' : 'label', own[i] ?? label(cover, sides[(first + i) % 26], r.rpm, r.name, r.artist, s.print || !cover));
     this.wake();
   }
+  /// What is mirrored in the cover and in metal.
+  mirror(of: HTMLCanvasElement | null): void { this.backdrop = of; this.stage?.backdrop(of); this.wake(); }
   /// The logo on the cover and on the strip.
   private async sign(logo: string | null): Promise<void> {
     if (!this.stage || logo === this.logo) return;
@@ -150,6 +161,7 @@ export class Turntable {
     if (this.logo !== logo || !this.stage) return;
     if (strip) this.stage.picture('strip', logo && badge ? on_strip(strip, badge) : strip);
     if (badge) this.stage.picture('badge', logo ? on_badge(badge) : badge);
+    this.stage.picture('plate', plate(logo ? '' : 'KAYATO'));
     this.wake();
   }
 
@@ -171,15 +183,38 @@ export class Turntable {
       return false;
     }
     void bitmap(this.file('sticker.png')).then((b) => { this.stage?.picture('sticker', b); this.wake(); }, () => undefined);
+    this.stage.backdrop(this.backdrop);
     this.logo = undefined;
     void this.sign(this.was?.logo ?? null);
     this.fit();
     if (this.was) void this.paint(this.was);
     return true;
   }
+  /// Begins to turn it in space, or brings it back.
+  turn(on: boolean, at_once = false): void {
+    if (on) { this.cancel(); this.spin.begin(); } else this.spin.end(at_once);
+    this.fingers.clear();
+    this.root.style.cursor = '';
+    this.fit();
+  }
+  /// Where the usual picture lies in a room of `w` by `h` points.
+  static usual(w: number, h: number): { wide: number; high: number } { const wide = Math.floor(Math.min(w, Math.max(160, (h * ACROSS) / MOST))); return { wide, high: (MOST * wide) / ACROSS }; }
+  private space(): Space {
+    const w = this.root.clientWidth, h = this.root.clientHeight, m = this.m, r = this.room, u = Turntable.usual(r.w, r.h), high = (frame(m.lid).h * u.wide) / ACROSS;
+    // the whole screen has many points: no more of them than the usual picture needs, or a tablet could not keep up
+    let res = Math.min(window.devicePixelRatio || 1, this.coarse ? 1.5 : 2, Math.sqrt((this.coarse ? 1.3e6 : 3.2e6) / (w * h)));
+    if (!this.spin.still() || !m.still()) res *= this.scale;
+    return { w, h, res, turn: this.spin.turn, lens: this.spin.lens(m.lid, res, { x: r.x + (r.w - u.wide) / 2, y: r.y + (r.h - high) / 2, wide: u.wide }, { x: r.x + r.w / 2, y: r.y + r.clear / 2, size: Math.min(r.w, r.clear) }) };
+  }
   private fit(): void {
     this.wide = this.root.clientWidth;
     if (!this.wide) return;
+    if (this.spin.active()) {
+      this.root.style.height = '';
+      if (this.canvas) this.canvas.style.width = this.canvas.style.height = '100%';
+      this.wake();
+      return;
+    }
     const k = this.wide / ACROSS;
     this.root.style.height = `${frame(this.m.lid).h * k}px`;
     if (this.canvas) { this.canvas.style.width = `${this.wide}px`; this.canvas.style.height = `${MOST * k}px`; }
@@ -195,10 +230,14 @@ export class Turntable {
     const m = this.m, lid = m.lid;
     m.at = this.link.place();
     m.step(Math.min(gap / 1000, 1));
-    if (m.lid !== lid) this.root.style.height = `${(frame(m.lid).h * this.wide) / ACROSS}px`;
-    const res = (this.wide / ACROSS) * Math.min(window.devicePixelRatio || 1, this.coarse ? 1.5 : 2) , before = performance.now(), still = m.still();
+    const spins = this.spin.active();
+    this.spin.step(gap / 1000);
+    if (spins && !this.spin.active()) { this.tell.back(); this.fit(); }
+    const space = this.spin.active();
+    if (m.lid !== lid && !space) this.root.style.height = `${(frame(m.lid).h * this.wide) / ACROSS}px`;
+    const res = (this.wide / ACROSS) * Math.min(window.devicePixelRatio || 1, this.coarse ? 1.5 : 2) , before = performance.now(), still = m.still() && this.spin.still();
     // what stands still can be as fine as the screen
-    this.stage.draw(m, MOST, still ? res : res * this.scale);
+    if (space) this.stage.draw(m, 0, 0, this.space()); else this.stage.draw(m, MOST, still ? res : res * this.scale);
     this.pace(gap, performance.now() - before);
     if (still) { this.last = 0; this.times = []; } else this.wake();
   }
@@ -243,8 +282,46 @@ export class Turntable {
     const [kx, kz, w, d] = FAVORITES;
     return inside(spot(e, f, [kx, 0.4, kz]), spot(e, f, [kx + w, 0.4, kz + d])) ? 'favorites' : null;
   }
+  /// Fingers on the turned model: one turns it, two turn it round the line of sight and make it larger.
+  private drag(e: PointerEvent): void {
+    const was = this.fingers.get(e.pointerId), s = this.spin;
+    if (!was) return;
+    const now: [number, number] = [e.clientX, e.clientY], other = [...this.fingers].find(([id]) => id !== e.pointerId)?.[1], t = e.timeStamp;
+    const k = Math.PI / (Math.max(200, Math.min(this.root.clientWidth, this.root.clientHeight)) / 2) / (other ? 2 : 1);
+    if (this.reach && Math.hypot(now[0] - this.reach.x, now[1] - this.reach.y) > 6) this.reach.far = true;
+    let roll = 0;
+    if (other) {
+      const a = [was[0] - other[0], was[1] - other[1]], b = [now[0] - other[0], now[1] - other[1]];
+      roll = Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1]);
+      s.near = Math.min(2.5, Math.max(0.6, (s.near * Math.max(20, Math.hypot(...b))) / Math.max(20, Math.hypot(...a))));
+    }
+    s.drag((now[0] - was[0]) * k, (now[1] - was[1]) * k, roll, (t - this.moved_at) / 1000);
+    this.moved_at = t;
+    this.fingers.set(e.pointerId, now);
+    this.wake();
+  }
+  private lift(e: PointerEvent): void {
+    if (!this.fingers.delete(e.pointerId)) return;
+    // a finger that rested before it let go gives no swing
+    if (e.timeStamp - this.moved_at > 80) this.spin.pace = [0, 0, 0];
+    this.spin.held = this.fingers.size > 0;
+    this.root.style.cursor = this.spin.held ? 'grabbing' : 'grab';
+    this.wake();
+  }
   private down(e: PointerEvent): void {
     if (e.button || !this.was) return;
+    if (this.spin.active()) {
+      if (!this.spin.on || this.fingers.size > 1) return;
+      this.root.setPointerCapture(e.pointerId);
+      this.fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      this.reach = this.fingers.size > 1 ? null : { x: e.clientX, y: e.clientY, far: false, key: null };
+      this.spin.held = true;
+      this.spin.pace = [0, 0, 0];
+      this.moved_at = e.timeStamp;
+      this.root.style.cursor = 'grabbing';
+      this.wake();
+      return;
+    }
     const [x, y] = this.point(e);
     this.root.setPointerCapture(e.pointerId);
     this.reach = { x, y, far: false, key: this.key(x, y) };
@@ -259,6 +336,7 @@ export class Turntable {
     this.wake();
   }
   private move(e: PointerEvent): void {
+    if (this.spin.active()) { this.drag(e); return; }
     const [x, y] = this.point(e);
     if (!this.reach) {
       if (e.pointerType === 'mouse') this.root.style.cursor = this.near(x, y) ? 'grab' : 'pointer';
@@ -268,6 +346,7 @@ export class Turntable {
     if (this.mine) { this.root.style.cursor = 'grabbing'; this.m.pull(this.angle(x, y) - this.lean); this.wake(); }
   }
   private up(e: PointerEvent): void {
+    if (this.spin.active()) { const tap = this.reach && !this.reach.far; this.reach = null; this.lift(e); if (tap) this.tell.free(); return; }
     const reach = this.reach, m = this.m, s = this.was;
     this.reach = null;
     m.finger = false;
@@ -281,6 +360,7 @@ export class Turntable {
     }
     if (reach.far) return;
     const [x, y] = this.point(e);
+    if (beside(m.lid, x, y) && this.tell.free()) return;
     if (m.lid < 1 || !m.open) { this.link.do('lid', !m.open); return; }
     if (reach.key) { this.press(reach.key, s); return; }
     const p = ground(eye_up(1), frame(1), x, y, pl.REC_Y);

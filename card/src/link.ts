@@ -2,7 +2,7 @@ import type { Dye } from './ink';
 /// The connection to the integration in Home Assistant: its state, and what hands do.
 export interface Cut { uri: string; favorite: boolean; at: number; title: string; secs: number }
 export interface State {
-  now: number; player: string | null; print: boolean; logo: string | null; shelf: number; favorites: number; volume: number; limit: number;
+  now: number; player: string | null; print: boolean; logo: string | null; backdrop?: string | null; shelf: number; favorites: number; volume: number; limit: number;
   lid: boolean; fast: boolean; cue_up: boolean; motor: boolean; act: 'none' | 'put' | 'turn' | 'off'; act_at: number;
   phase: 'rest' | 'lead' | 'play' | 'hand' | 'home'; at: number; stamp: number; runs: boolean; touch: number; hold: number | null;
   sound: 'off' | 'asked' | 'on' | 'failed'; delay: number | null; lead: number; note: string; note_at: number; side: number; cut: number;
@@ -95,6 +95,7 @@ export class Link {
     this.hass.connection.subscribeMessage<Versions>((v) => { if (!left) got(v); }, { type: 'kayato/versions', uri }).then((s) => { if (left) void s(); else stop = s; }, (e) => this.failed(e?.message ?? ''));
     return () => { left = true; void stop?.().catch(() => undefined); };
   }
+  backdrop(jpg: string | null): Promise<void> { return this.hass.connection.sendMessagePromise({ type: 'kayato/backdrop', jpg }); }
   logo(png: string | null): Promise<void> { return this.hass.connection.sendMessagePromise({ type: 'kayato/logo', png }); }
   close(): void { this.closed = true; void this.stop?.().catch(() => undefined); }
 }

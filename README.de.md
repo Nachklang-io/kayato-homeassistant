@@ -35,6 +35,7 @@ Alle, die das Dashboard öffnen, sehen auf jeder Karte dieselbe Platte, dieselbe
 | Wo | Was geschieht |
 |---|---|
 | Vollbild-Taste darunter | der Plattenspieler füllt den Bildschirm, am Handy am besten quer; ohne die Leiste sitzt die Taste oben rechts |
+| Im Vollbild | Tippen neben das Gerät zeigt oder versteckt die Tasten; **3D** dreht es mit dem Finger oder von selbst; die Bildtaste wählt den Hintergrund: ein Raum, das Cover der Platte oder ein eigenes Bild |
 | Plattenteller | Platte auswählen; liegt eine auf: Titel, umdrehen, abnehmen, Pressung, Aufdruck, Vinylfarbe |
 | Tonarm | am Kopf nehmen und irgendwo absenken, am Anfang eines Titels rastet er ein |
 | PLAY/STOP, ARM ELEVATION, SPEED | funktionieren wie am echten Gerät |

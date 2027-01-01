@@ -275,6 +275,14 @@ async def versions(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
         connection.send_message(websocket_api.event_message(msg["id"], found))
 
 
+@websocket_api.websocket_command({vol.Required("type"): "kayato/backdrop", vol.Required("jpg"): vol.Any(None, vol.All(str, vol.Length(max=2_500_000)))})
+@websocket_api.async_response
+async def backdrop(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """One's own picture behind the turntable on the full screen, a JPEG in base64; None takes it away."""
+    await _kayato(hass).set_backdrop(msg["jpg"])
+    connection.send_result(msg["id"])
+
+
 @websocket_api.websocket_command({vol.Required("type"): "kayato/logo", vol.Required("png"): vol.Any(None, vol.All(str, vol.Length(max=2_000_000)))})
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -301,8 +309,8 @@ class CoverView(HomeAssistantView):
             pictures = _kayato(self.hass).pictures
         except HomeAssistantError:
             return web.Response(status=HTTPStatus.NOT_FOUND)
-        if key in pictures.given:
-            return web.Response(body=pictures.given[key], content_type="image/png", headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
+        if own := next((g for g in pictures.given.values() if g[0] == key), None):
+            return web.Response(body=own[2], content_type=own[1], headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
         if not (known := pictures.known(key)):
             return web.Response(status=HTTPStatus.NOT_FOUND)
         if "full" in request.query and not known[1]:
@@ -351,7 +359,7 @@ class SoundView(HomeAssistantView):
 @callback
 def register(hass: HomeAssistant) -> None:
     """Once for the life of Home Assistant."""
-    for command in (subscribe, do, search, players, stand, match, matched, lay, titles, pages, takes, prints, measure, favorites, versions, logo):
+    for command in (subscribe, do, search, players, stand, match, matched, lay, titles, pages, takes, prints, measure, favorites, versions, logo, backdrop):
         websocket_api.async_register_command(hass, command)
     hass.http.register_view(CoverView(hass))
     hass.http.register_view(SoundView(hass))

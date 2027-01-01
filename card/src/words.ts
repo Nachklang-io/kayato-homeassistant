@@ -26,6 +26,8 @@ const EN = {
   tone_failed: 'Music Assistant did not take over the tone.', noise_failed: 'Music Assistant could not add the noise.', noise_no_url: 'The noise needs the address of Home Assistant in your network: Settings, System, Network.',
   noise_method: 'These speakers get each title by itself. For the noise Music Assistant has to send them one continuous stream. This stays so, for other music too.', allow_noise: 'Switch over',
   full: 'Full screen', small: 'Leave full screen',
+  backdrop: 'Background', b_plain: 'Plain', b_cover: 'Cover of the record', b_own: 'Your picture', b_soft: 'Out of focus', b_choose: 'Choose your own picture…', b_other: 'Another picture…', b_remove: 'Remove your picture', b_no_record: 'Shows the cover as soon as a record is on.',
+  space: 'Turn in space', spin_hand: 'By hand', spin_left: 'To the left', spin_right: 'To the right', spin_chance: 'At random', tempo: 'Speed', lid_open: 'Open the cover', lid_shut: 'Close the cover',
   favorites: 'Favorites', favor: 'Add to the favorites', unfavor: 'Remove from the favorites', only_favorites: 'Only favorites', no_favorites: 'No favorites here yet: the heart beside a record adds it.', search_favorites: 'Search in the favorites',
   by_hand: 'My order', by_up: 'A – Z', by_down: 'Z – A', forward: 'Further to the front', backward: 'Further to the back', k_album: 'Albums', k_playlist: 'Playlists', k_track: 'Songs', find_album: 'Search for an album or an artist', find_playlist: 'Search for a playlist', find_track: 'Search for a song',
 };
@@ -57,6 +59,8 @@ const DE: Record<Word, string> = {
   tone_failed: 'Music Assistant hat den Klang nicht übernommen.', noise_failed: 'Music Assistant konnte das Geräusch nicht beimischen.', noise_no_url: 'Für das Geräusch muss die Adresse von Home Assistant im Heimnetz bekannt sein: Einstellungen, System, Netzwerk.',
   noise_method: 'Diese Lautsprecher bekommen jeden Titel einzeln. Für das Geräusch muss Music Assistant ihnen einen durchgehenden Stream senden. Das bleibt so, auch für andere Musik.', allow_noise: 'Umstellen',
   full: 'Vollbild', small: 'Vollbild verlassen',
+  backdrop: 'Hintergrund', b_plain: 'Schlicht', b_cover: 'Cover der Platte', b_own: 'Eigenes Bild', b_soft: 'Unschärfe', b_choose: 'Eigenes Bild wählen…', b_other: 'Anderes Bild…', b_remove: 'Eigenes Bild entfernen', b_no_record: 'Zeigt das Cover, sobald eine Platte aufliegt.',
+  space: '3D-Ansicht', spin_hand: 'Von Hand', spin_left: 'Links herum', spin_right: 'Rechts herum', spin_chance: 'Zufällig', tempo: 'Tempo', lid_open: 'Haube auf', lid_shut: 'Haube zu',
   favorites: 'Favoriten', favor: 'Zu den Favoriten', unfavor: 'Aus den Favoriten entfernen', only_favorites: 'Nur Favoriten', no_favorites: 'Hier sind noch keine Favoriten: Das Herz neben einer Platte fügt sie hinzu.', search_favorites: 'In den Favoriten suchen',
   by_hand: 'Meine Reihenfolge', by_up: 'A – Z', by_down: 'Z – A', forward: 'Weiter nach vorn', backward: 'Weiter nach hinten', k_album: 'Alben', k_playlist: 'Playlists', k_track: 'Lieder', find_album: 'Album oder Künstler suchen', find_playlist: 'Playlist suchen', find_track: 'Lied suchen',
 };

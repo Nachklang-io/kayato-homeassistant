@@ -57,6 +57,15 @@ function cover_top(up: number, lid: number): number {
   }
   return top;
 }
+/// Whether a place in the usual picture is beside the turntable: outside of the outline round its body and its cover.
+export function beside(lid: number, x: number, y: number): boolean {
+  const up = eye_up(lid), f = frame(lid), at: V3[] = [];
+  for (const a of [0, WIDE]) for (const b of [0, GROUND]) for (const c of [0, DEEP]) at.push([a, b, c]);
+  for (const p of panes(LID_OPEN * ease(lid))) for (const a of [0, p.long]) for (const b of [0, p.wide]) at.push(add(add(p.at, mul(p.u, a)), mul(p.w, b)));
+  // it is outside when all corners lie within half a turn round it
+  const turns = at.map((p) => { const [px, py] = spot(up, f, p); return Math.atan2(py - y, px - x); }).sort((a, b) => a - b);
+  return turns.some((a, i) => (i + 1 < turns.length ? turns[i + 1] : turns[0] + 2 * Math.PI) - a > Math.PI);
+}
 /// From where the turntable is seen, in degrees above: straight from the front with the cover shut, from above with it open.
 export const eye_up = (lid: number): number => 46 * ease(lid);
 /// The picture's frame: as high as the unit is just now, down to the ground that its feet stand on.

@@ -30,7 +30,8 @@ class Pictures:
         """Nothing yet."""
         self._session, self._salt = session, secrets.token_hex(16)
         self._one = asyncio.Semaphore(1)
-        self.given: dict[str, bytes] = {}
+        # what people gave themselves: what it is for -> address, kind and bytes
+        self.given: dict[str, tuple[str, str, bytes]] = {}
         self._known: OrderedDict[str, tuple[str, str]] = OrderedDict()
         self._kept: OrderedDict[tuple[str, str], tuple[float, str, bytes]] = OrderedDict()
         self._sizes: OrderedDict[str, tuple[int, int]] = OrderedDict()
@@ -48,10 +49,10 @@ class Pictures:
         # the cards see by the ending that it can be had larger, with ?full
         return f"/api/{DOMAIN}/cover/{key}{'' if form or not original(url) else '#full'}"
 
-    def give(self, data: bytes) -> str:
-        """The address of a PNG that did not come from anywhere."""
+    def give(self, data: bytes, use: str = "logo", kind: str = "image/png") -> str:
+        """The address of a picture that did not come from anywhere; it takes the place of the last one for that use."""
         key = hashlib.sha256(self._salt.encode() + data).hexdigest()[:32]
-        self.given = {key: data}
+        self.given[use] = (key, kind, data)
         return f"/api/{DOMAIN}/cover/{key}"
 
     def known(self, key: str) -> tuple[str, str] | None:

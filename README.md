@@ -35,6 +35,7 @@ Everybody who opens the dashboard sees the same record, the same needle and the 
 | Where | What happens |
 |---|---|
 | Full screen key below | the turntable fills the screen, on a phone best held sideways; without the bar the key is at the top right |
+| On the full screen | a tap beside the turntable shows or hides the keys; **3D** turns it by finger or by itself; the picture key chooses the background: a room, the record's cover, or your own picture |
 | Platter | choose a record; with one on it: titles, turn over, take off, pressing, label picture, vinyl colour |
 | Tonearm | take it by the head and lower it anywhere, it catches at the start of a title |
 | PLAY/STOP, ARM ELEVATION, SPEED | work as on the real one |

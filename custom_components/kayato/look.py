@@ -162,9 +162,18 @@ def size(data: bytes) -> tuple[int, int] | None:
 
 def is_logo(data: bytes) -> bool:
     """Whether it is a PNG of the size that the cards send."""
+    return _is(data, "PNG", 1040, 400)
+
+
+def is_backdrop(data: bytes) -> bool:
+    """Whether it is a JPEG of the size that the cards send."""
+    return _is(data, "JPEG", 2560, 2560)
+
+
+def _is(data: bytes, form: str, wide: int, high: int) -> bool:
     try:
         img = Image.open(io.BytesIO(data))
-        if img.format != "PNG" or img.width > 1040 or img.height > 400:
+        if img.format != form or img.width > wide or img.height > high:
             return False
         img.load()
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):

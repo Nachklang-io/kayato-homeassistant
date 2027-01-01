@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.15.0
+
+- 3D on the full screen: turn the turntable with a finger in every direction, two fingers roll it and make it larger. Or let it
+  turn by itself: to the left, to the right, or at random round all axes, at a speed of your choice. It goes on playing
+  meanwhile, and a key opens and closes the cover. Its back and its underside are there now too.
+- Backgrounds for the full screen: plain, the four designs of the record stand, the cover of the record that is on, or your own
+  picture; cover and own picture also out of focus. The background is mirrored in the cover and in metal.
+- On the full screen the keys go after five seconds, and only the turntable stays. A tap beside it brings them back.
+
 ## 0.14.0
 
 - The turntable's case has the shape of the real one, measured from photos: ends that lean out towards the bottom, an edge cut back at 45 degrees, a base that narrows downwards, and a lower dust cover whose walls lean in.
