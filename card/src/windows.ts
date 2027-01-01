@@ -22,7 +22,7 @@ export class Windows {
   private mix: Mix = { look: 'plain', first: 'Red', second: 'White', through: false };
 
   constructor(private readonly link: Link, private readonly t: (w: Word) => string, private readonly say: (text: string) => void, private readonly known: () => void) {
-    this.look = new Look(t);
+    this.look = new Look(t, link);
     this.dialog.addEventListener('close', () => this.end());
     this.dialog.addEventListener('pointerdown', (e) => { this.pressed = e.target; }, true);
     // a click whose press came before the dialog belongs to what opened it

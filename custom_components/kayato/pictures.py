@@ -33,6 +33,7 @@ class Pictures:
         self.given: dict[str, bytes] = {}
         self._known: OrderedDict[str, tuple[str, str]] = OrderedDict()
         self._kept: OrderedDict[tuple[str, str], tuple[float, str, bytes]] = OrderedDict()
+        self._sizes: OrderedDict[str, tuple[int, int]] = OrderedDict()
         self._busy: dict[tuple[str, str], asyncio.Task[tuple[str, bytes] | None]] = {}
 
     def path(self, url: str | None, form: str = "") -> str | None:
@@ -71,6 +72,17 @@ class Pictures:
             job.add_done_callback(lambda _: self._busy.pop(key, None))
         return await asyncio.shield(job)
 
+    async def measure(self, url: str) -> dict[str, int | bool] | None:
+        """Width and height at its source; `original` is False when only a smaller copy could be had."""
+        at = original(url)
+        if at and at not in self._sizes:
+            await self.get(url, "full")
+        if size := self._sizes.get(at):
+            return {"width": size[0], "height": size[1], "original": True}
+        if not (got := await self.get(url)) or not (size := look.size(got[1])):
+            return None
+        return {"width": size[0], "height": size[1], "original": not at}
+
     async def _make(self, url: str, form: str) -> tuple[str, bytes] | None:
         if form == "full":
             done = await self._scan(url)
@@ -99,6 +111,10 @@ class Pictures:
         async with self._one:
             if not (raw := await self._fetch(at, MOST_SCAN, 90)):
                 return None
+            if size := look.size(raw[1]):
+                self._sizes[at] = size
+                while len(self._sizes) > 2000:
+                    self._sizes.popitem(last=False)
             try:
                 return "image/jpeg", await asyncio.to_thread(look.large, raw[1])
             except (OSError, ValueError, look.Image.DecompressionBombError):

@@ -27,6 +27,7 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
 from . import api, look
+from .archive import is_archive, is_discogs
 from .collection import PREFIX, Collection
 from .const import CONF_ARCHIVES, CONF_COLLECTION, CONF_KEY, CONF_LIMIT, CONF_PLAYER, CONF_USER, DOMAIN, FILES, MUSIC
 from .favorites import Favorites, kind_of
@@ -253,6 +254,23 @@ class Kayato:
             return self._paths(await of(id_))
         except (LookupError, Gone, Barred):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="not_found") from None
+
+    async def takes(self, uri: str) -> list[list[dict[str, str]]]:
+        """For each picture of a sleeve all versions of it that there are, with where they come from."""
+        asks = self.entry.options.get(CONF_ARCHIVES, True)
+        if uri.startswith(PREFIX):
+            id_ = uri.removeprefix(PREFIX)
+            o = self.collection.records.get(id_)
+            pics, discogs, own = self.collection.pages(id_) or ([o.pic] if o and o.pic else []), id_, None
+            if album := self.collection.match(id_):
+                try:
+                    own = (await self.music.about(album))["image"]
+                except Exception:  # noqa: BLE001  whatever the music service has: it is only one version less
+                    own = None
+        else:
+            pics, discogs, own = self.shelf.raw(uri)
+        found = await self.finder.takes(pics, discogs, own) if asks else [list(dict.fromkeys([p, own] if own and not i else [p])) for i, p in enumerate(pics)]
+        return [[{"src": at, "from": "archive" if is_archive(x) else "discogs" if is_discogs(x) else "music"} for x in row if (at := self.pictures.path(x))] for row in found]
 
     async def match(self, id_: str) -> dict[str, Any]:
         """Which album a record of the collection is; what it could be when that is not sure."""

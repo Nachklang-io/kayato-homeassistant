@@ -17,6 +17,9 @@ export interface Tone { bass: number; treble: number; balance: number; pitch: nu
 /// What is known of the record's pressing: the labels of both sides, the vinyl, the pictures of its sleeve.
 export interface Worn { labels: (string | null)[]; ink: Dye | null; dye: string; own_dye: boolean; pick: string; busy: boolean; pages: string[]; discogs?: string }
 /// A sleeve in the record stand.
+/// One version of a picture, and how large it is at its source.
+export interface Take { src: string; from: 'archive' | 'discogs' | 'music' }
+export interface Measure { width: number; height: number; original: boolean }
 export interface Sleeve { uri: string; name: string; artist: string; year: number | null; size: number; pages: string[]; pick: string; discogs: string; busy: boolean; played: boolean; favorite: boolean; /** the front as a small picture */ small?: string | null;
   /// A record of the collection: its number at Discogs, its colour or edition, its album in Music Assistant, or why there is none.
   id?: string; note?: string; match?: string; missing?: boolean; unsure?: boolean }
@@ -71,6 +74,9 @@ export class Link {
   players(): Promise<Player[]> { return this.hass.connection.sendMessagePromise({ type: 'kayato/players' }); }
   stand(list: List): Promise<Sleeve[]> { return this.hass.connection.sendMessagePromise({ type: 'kayato/stand', list }); }
   pages(id: string, scans = false): Promise<string[]> { return this.hass.connection.sendMessagePromise({ type: 'kayato/pages', release: id, scans }); }
+  /// For each picture of a sleeve all versions of it.
+  takes(uri: string): Promise<Take[][]> { return this.hass.connection.sendMessagePromise({ type: 'kayato/takes', uri }); }
+  measure(key: string): Promise<Measure | null> { return this.hass.connection.sendMessagePromise({ type: 'kayato/measure', key }); }
   titles(uri: string): Promise<Title[]> { return this.hass.connection.sendMessagePromise({ type: 'kayato/titles', uri }); }
   /// Puts a record of the collection on. When it is not sure which album it is, what was found comes back.
   lay(id: string): Promise<{ ask?: Album[] }> { return this.hass.connection.sendMessagePromise({ type: 'kayato/lay', release: id }); }

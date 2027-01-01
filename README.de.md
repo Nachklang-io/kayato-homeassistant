@@ -59,7 +59,8 @@ Jede Ansicht passt zu jedem Design. Du blätterst durch Wischen, mit dem Mausrad
 vorderste Hülle dreht sie um, im Album-Fluss zu ihrer Titelliste; ein **Doppeltipp** wechselt zur nächsten Ansicht. Liste,
 Reihenfolge, Ansicht und Design merkt sich jeder Browser. Die Taste oben rechts zeigt die vorderste Hülle im **Vollbild**:
 Wischen schaltet durch Vorderseite, Rückseite und weitere Bilder, zwei Finger oder ein Doppeltipp holen sie näher heran.
-Was das Cover Art Archive hat, kommt dort in der Größe des Scans.
+Was das Cover Art Archive hat, kommt dort in der Größe des Scans. Die Taste (i) nennt die Originalgröße in Pixeln und die Quelle; gibt es
+mehrere Fassungen der Vorder- oder Rückseite, wechselt ein Wisch nach oben oder unten zwischen ihnen.
 Escape oder dieselbe Taste bringt das Dashboard zurück.
 
 ```yaml

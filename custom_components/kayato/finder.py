@@ -16,7 +16,7 @@ import aiohttp
 from . import archive as ar
 from . import look, vinyl
 from .const import AGENT
-from .pictures import Pictures
+from .pictures import FRESH, Pictures
 from .record import Track
 
 _LOGGER = logging.getLogger(__name__)
@@ -68,6 +68,7 @@ class Finder:
         """Nobody has been asked yet."""
         self._session, self._pictures, self._key = session, pictures, key
         self._free = {MB: 0.0, DISCOGS: 0.0}
+        self._takes: dict[tuple[str, str], tuple[float, list[str], list[str], str]] = {}
 
     # -- one question ------------------------------------------------------------------------------------------------
 
@@ -134,6 +135,40 @@ class Finder:
             if art.pages:
                 return [*art.pages, *filter(None, art.labels)], art.back
         return [], False
+
+    async def takes(self, pages: list[str], discogs: str, own: str | None) -> list[list[str]]:
+        """Every picture of `pages` with what else shows the same: other scans, Discogs' main picture, the music service's cover (`own`)."""
+        if not pages:
+            return []
+        fronts: list[str] = []
+        backs: list[str] = []
+        main, key = "", (next((r for p in pages if (r := ar.release_in(p))), ""), discogs)
+        if (kept := self._takes.get(key)) and time.monotonic() - kept[0] < FRESH:
+            _, fronts, backs, main = kept
+        elif any(key):
+            whole = True
+            try:
+                if key[0]:
+                    pics = await self._pics(f"/release/{key[0]}/")
+                    fronts, backs = ar.takes(pics, "Front"), ar.takes(pics, "Back")
+            except Gone:
+                whole = False
+            try:
+                if self._key():
+                    same = discogs or ar.read_about(await self._mb(f"/release/{key[0]}?inc=url-rels"))[1]
+                    main = next(iter(await self.seen(same)), "") if same else ""
+            except Gone:
+                whole = False
+            if whole:
+                self._takes[key] = time.monotonic(), fronts, backs, main
+                while len(self._takes) > 50:
+                    self._takes.pop(next(iter(self._takes)))
+        out: list[list[str]] = []
+        for i, p in enumerate(pages):
+            # Discogs has several addresses for one and the same picture
+            more = [*fronts, "" if ar.is_discogs(p) else main, own or ""] if not i else backs if p in backs else []
+            out.append(list(dict.fromkeys([p, *filter(None, more)])))
+        return out
 
     async def owned(self, user: str, part: Callable[[list[ar.Owned]], None] | None = None) -> list[ar.Owned]:
         """The vinyl in somebody's collection, the newest first. Without a name it is the key's own user. `part` gets what is there after each page."""

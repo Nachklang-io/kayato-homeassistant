@@ -265,6 +265,13 @@ class Shelf:
         """The sleeves in the stand, the newest first."""
         return [s for s in reversed(self.sleeves.values()) if s.played][:ROW]
 
+    def raw(self, uri: str) -> tuple[list[str], str, str | None]:
+        """A sleeve's pictures at their own addresses, its number at Discogs, and the cover of the music service."""
+        if not (s := self.sleeves.get(uri)):
+            return [], "", None
+        art = self._art(s)
+        return art.pages or [s.image] if s.image or art.pages else [], art.discogs, s.image
+
     def pages(self, s: Sleeve) -> list[str]:
         """The pictures to look through."""
         found = [self._pictures.path(p) for p in self._art(s).pages] or [self._pictures.path(s.image)]

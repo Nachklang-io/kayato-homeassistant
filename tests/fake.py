@@ -119,16 +119,16 @@ def answer(url, titles=lambda i: f"Track {i}"):
                     "relations": [{"type": "discogs", "url": {"resource": "https://www.discogs.com/release/502"}}]}
     if u.netloc == "coverartarchive.org":
         def pic(n, kind, comment=""):
-            return {"front": kind == "Front", "types": [kind], "comment": comment, "thumbnails": {"1200": f"http://coverartarchive.org/release/{LP}/{n}-1200.jpg"}}
+            return {"front": n == "front", "types": [kind], "comment": comment, "thumbnails": {"1200": f"http://coverartarchive.org/release/{LP}/{n}-1200.jpg"}}
         if path in (f"/release/{LP}/", f"/release-group/{GROUP}/"):
-            return {"images": [pic("front", "Front"), pic("back", "Back"), pic("labelB", "Medium", "Side B"), pic("labelA", "Medium", "Side A"), pic("inner", "Booklet")]}
+            return {"images": [pic("front", "Front"), pic("back", "Back"), pic("labelB", "Medium", "Side B"), pic("labelA", "Medium", "Side A"), pic("inner", "Booklet"), pic("front2", "Front")]}
         if path in (f"/release/{TWIN}/", f"/release/{CD}/"):
             return {"images": [pic("front", "Front")]}
-        for name, kind in (("front", "front"), ("back", "back"), ("labelA", "label"), ("labelB", "label"), ("inner", "back")):
+        for name, kind in (("front", "front"), ("front2", "front"), ("back", "back"), ("labelA", "label"), ("labelB", "label"), ("inner", "back")):
             if path.endswith(f"/{name}"):  # the scan itself
-                return picture(kind, {"labelA": "A", "labelB": "B", "inner": "inside"}.get(name, ""), 2400)
+                return picture(kind, {"labelA": "A", "labelB": "B", "inner": "inside", "front2": "again"}.get(name, ""), 1800 if name == "front2" else 2400)
             if f"/{name}-" in path:
-                return picture(kind, {"labelA": "A", "labelB": "B", "inner": "inside"}.get(name, ""), 250 if path.endswith("250") else 600)
+                return picture(kind, {"labelA": "A", "labelB": "B", "inner": "inside", "front2": "again"}.get(name, ""), 250 if path.endswith("250") else 600)
     if u.netloc == "api.discogs.com":
         def hit(id_, year, have, text, *words):
             return {"id": id_, "title": f"{ARTIST} - {NAME}", "year": year, "country": "Germany", "format": ["Vinyl", "LP", "Album"], "label": ["Sine Records"], "community": {"have": have},

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0
+
+- In full screen the key (i) tells how large a picture is at its source in pixels, where it comes from, and which version of it is seen.
+- Where there are several versions of the front or the back, other scans, Discogs' picture or the cover of the music service, a stroke up or down changes between them.
+
 ## 0.9.0
 
 - In full screen covers are shown as they were scanned, as far as the Cover Art Archive has them: with up to 3600 pixels small print can be read.

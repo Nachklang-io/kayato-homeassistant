@@ -442,6 +442,17 @@ def original(u: str) -> str:
     return re.sub(r"-(250|500|1200)\.jpg$", "", u) if is_archive(u) and re.search(r"-(250|500|1200)\.jpg$", u) else ""
 
 
+def release_in(u: str) -> str:
+    """The release at MusicBrainz that a picture of the archive belongs to."""
+    m = re.match(r"https://coverartarchive\.org/release/([0-9a-f-]{36})/", u)
+    return m[1] if m and is_id(m[1]) else ""
+
+
+def takes(pics: list[Pic], kind: str) -> list[str]:
+    """All pictures that show the front, or the back, and nothing else: several people may have scanned it. Rough ones come last."""
+    return [p.at for p in sorted(pics, key=lambda p: p.rough) if set(p.types) - {"Raw/Unedited", "Watermark"} == {kind}]
+
+
 def _mark(w: str) -> int | None:
     if w in ("one", "two"):
         return 0 if w == "one" else 1

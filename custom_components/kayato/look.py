@@ -152,6 +152,14 @@ def _jpeg(img: Image.Image, n: int) -> bytes:
     return out.getvalue()
 
 
+def size(data: bytes) -> tuple[int, int] | None:
+    """Width and height, from the first bytes alone."""
+    try:
+        return Image.open(io.BytesIO(data)).size
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        return None
+
+
 def is_logo(data: bytes) -> bool:
     """Whether it is a PNG of the size that the cards send."""
     try:

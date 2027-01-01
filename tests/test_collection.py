@@ -260,3 +260,44 @@ def test_the_cards_see_where_there_is_a_scan():
     at = f"{fake.CAA}/release/x/1-1200.jpg"
     assert p.path(at).endswith("#full") and p.known(p.path(at).split("/")[-1].removesuffix("#full")) == (at, "")
     assert "#" not in p.path(at, "small") + p.path(f"{fake.IMG}/1.jpg")
+
+
+def test_the_versions_of_front_and_back(monkeypatch):
+    async def run():
+        async def quick(_):
+            pass
+        monkeypatch.setattr("custom_components.kayato.finder.asyncio.sleep", quick)
+        key = ["key"]
+        f = Finder(Session(), None, lambda: key[0])
+        pages, _ = await f.scans("502")
+        at, main, own = f"{fake.CAA}/release/{fake.LP}", f"{fake.IMG}/502-front.jpg?0", "http://music/1.jpg"
+        got = await f.takes(pages, "502", own)
+        assert got[0] == [f"{at}/front-1200.jpg", f"{at}/front2-1200.jpg", main, own]
+        assert [x[0] for x in got] == pages and all(len(x) == 1 for x in got[1:])
+        # Discogs' front is not shown twice, whatever its address in the list is
+        assert await f.takes([f"{fake.IMG}/other.jpg", "b"], "502", own) == [[f"{fake.IMG}/other.jpg", own], ["b"]]
+        # without a key only the archive is asked, and a cover without a release stays alone
+        key[0] = ""
+        assert await f.takes(pages[:1], "", None) == [[f"{at}/front-1200.jpg", f"{at}/front2-1200.jpg"]]
+        assert await f.takes([own], "", own) == [[own]] and await f.takes([], "", None) == []
+    asyncio.run(run())
+
+
+def test_only_pure_fronts_are_versions_and_rough_ones_come_last():
+    pics = [ar.Pic(["Front", "Raw/Unedited"], "", "raw"), ar.Pic(["Front"], "", "a"), ar.Pic(["Front", "Back"], "", "both"), ar.Pic(["Back"], "", "b")]
+    assert ar.takes(pics, "Front") == ["a", "raw"] and ar.takes(pics, "Back") == ["b"]
+
+
+def test_the_size_is_that_of_the_scan_itself(monkeypatch):
+    async def run():
+        p, at = pictures.Pictures(None), f"{fake.CAA}/release/{fake.LP}/front-1200.jpg"
+        there = [True]
+
+        async def fetch(url, *_):
+            return ("image/jpeg", fake.answer(url)) if there[0] or "-1200" in url or "music" not in url and "coverart" not in url else None
+        monkeypatch.setattr(p, "_fetch", fetch)
+        assert await p.measure(at) == {"width": 2400, "height": 2400, "original": True}
+        assert await p.measure(f"{fake.IMG}/502-front.jpg") == {"width": 600, "height": 600, "original": True}
+        there[0] = False
+        assert await p.measure(at.replace("front", "back")) == {"width": 600, "height": 600, "original": False}
+    asyncio.run(run())
