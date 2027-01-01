@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.1
+
+- Your own logo can be read on the front strip of the turntable, too: a logo with an outline round its letters, or one on a
+  ground of many shades, was a golden blot there.
+
 ## 0.15.0
 
 - 3D on the full screen: turn the turntable with a finger in every direction, two fingers roll it and make it larger. Or let it
