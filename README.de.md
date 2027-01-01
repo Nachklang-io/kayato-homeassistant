@@ -4,10 +4,32 @@
 
 Ein Plattenspieler auf deinem Dashboard. Du legst eine Platte auf, senkst die Nadel, und die Musik kommt aus deinen Lautsprechern, zum Beispiel ein Spotify-Album auf Sonos. Den Ton spielt [Music Assistant](https://www.music-assistant.io).
 
-![Plattenspieler PL-333, seine Bedienkarte und der Plattenständer auf einem Dashboard](docs/kayato.png)
+![Der Plattenspieler im Vollbild, im Raum gedreht, mit einer Picture Disc vor warmen Lichtern](docs/3d-lights.jpg)
 
 Das ist ein **Prototyp**. Er teilt sein 3D-Modell mit [KAYATO](https://github.com/Nachklang-io/kayato-stereo) für den Mac,
 braucht aber keinen Mac.
+
+## Neu: der Plattenspieler in 3D
+
+Im Vollbild löst die Taste **3D** den Plattenspieler vom Dashboard. Du siehst ihn von allen Seiten, auch von hinten und von
+unten, und die Platte spielt dabei weiter.
+
+<p>
+  <img src="docs/3d-picture.jpg" width="66%" alt="Der Plattenspieler zur Seite gekippt vor einem eigenen Bild, die Nadel liegt in der Rille">
+  <img src="docs/3d-mountain.jpg" width="32%" alt="Der Plattenspieler schwebt vor einem Foto verschneiter Berge, das sich in der Acrylhaube spiegelt">
+</p>
+
+- **Von Hand:** Ein Finger oder die Maus dreht ihn in jede Richtung, zwei Finger kippen ihn und holen ihn näher heran. Lässt
+  du los, schwingt er aus.
+- **Von selbst:** links herum, rechts herum oder zufällig um alle Achsen, mit 1 bis 20 Umdrehungen in der Minute.
+- **Haube:** Eine Taste öffnet und schließt sie, auch während er sich dreht und spielt.
+- **Hintergrund:** schlicht, einer von vier Räumen, das Cover der aufliegenden Platte oder ein eigenes Bild. Cover und
+  eigenes Bild gibt es auch unscharf. Jedes Bild spiegelt sich in der Acrylhaube und im Metall.
+- **Nur der Plattenspieler:** Die Tasten verschwinden nach einigen Sekunden von selbst. Ein Tipp holt sie zurück.
+
+So kommst du hin: die Vollbild-Taste unter dem Plattenspieler, dann *3D* oben rechts. Die Bildtaste daneben wählt den
+Hintergrund. Dein eigenes Bild liegt in Home Assistant und ist auf allen Geräten wählbar; Modus, Tempo und Hintergrund merkt
+sich jeder Browser.
 
 ## Voraussetzungen
 
@@ -28,6 +50,8 @@ Unter *Ressourcen* muss nichts eingetragen werden.
 
 ## Die Karten
 
+![Plattenspieler PL-333, seine Bedienkarte und der Plattenständer auf einem Dashboard](docs/kayato.png)
+
 Alle, die das Dashboard öffnen, sehen auf jeder Karte dieselbe Platte, dieselbe Nadel und dieselbe Lautstärke.
 
 **KAYATO** (`kayato-card`) ist der Plattenspieler selbst.
@@ -35,7 +59,7 @@ Alle, die das Dashboard öffnen, sehen auf jeder Karte dieselbe Platte, dieselbe
 | Wo | Was geschieht |
 |---|---|
 | Vollbild-Taste darunter | der Plattenspieler füllt den Bildschirm, am Handy am besten quer; ohne die Leiste sitzt die Taste oben rechts |
-| Im Vollbild | Tippen neben das Gerät zeigt oder versteckt die Tasten; **3D** dreht es mit dem Finger oder von selbst; die Bildtaste wählt den Hintergrund: ein Raum, das Cover der Platte oder ein eigenes Bild |
+| Im Vollbild | Tippen neben das Gerät zeigt oder versteckt die Tasten; zu 3D und Hintergründen siehe [oben](#neu-der-plattenspieler-in-3d) |
 | Plattenteller | Platte auswählen; liegt eine auf: Titel, umdrehen, abnehmen, Pressung, Aufdruck, Vinylfarbe |
 | Tonarm | am Kopf nehmen und irgendwo absenken, am Anfang eines Titels rastet er ein |
 | PLAY/STOP, ARM ELEVATION, SPEED | funktionieren wie am echten Gerät |

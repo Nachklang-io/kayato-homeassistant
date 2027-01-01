@@ -4,10 +4,32 @@
 
 A turntable on your dashboard. You put a record on, lower the needle, and the music comes from your speakers, for example a Spotify album on Sonos. The sound is played by [Music Assistant](https://www.music-assistant.io).
 
-![Turntable PL-333, its controls and the record stand on a dashboard](docs/kayato.png)
+![The turntable on the full screen, turned in space, with a picture disc playing in front of warm lights](docs/3d-lights.jpg)
 
 This is a **prototype**. It shares its 3D model with [KAYATO](https://github.com/Nachklang-io/kayato-stereo) for the Mac but
 does not need a Mac.
+
+## New: the turntable in 3D
+
+On the full screen the key **3D** lifts the turntable off the dashboard. Look at it from every side, its back and its
+underside too, while the record plays on.
+
+<p>
+  <img src="docs/3d-picture.jpg" width="66%" alt="The turntable rolled to one side in front of a picture of one's own, with the needle in the groove">
+  <img src="docs/3d-mountain.jpg" width="32%" alt="The turntable floating in front of a photo of snowy mountains that is mirrored in its clear cover">
+</p>
+
+- **By hand:** one finger or the mouse turns it in every direction, two fingers roll it and bring it nearer. It swings on
+  when you let go.
+- **By itself:** to the left, to the right, or at random round all axes, at 1 to 20 turns a minute.
+- **Cover:** a key opens and shuts it, also while the turntable turns and plays.
+- **Background:** plain, one of four rooms, the cover of the record that is on, or your own picture. Cover and own picture
+  also out of focus. Every picture is mirrored in the clear cover and in the metal.
+- **Only the turntable:** the keys go by themselves after a few seconds. A tap brings them back.
+
+To get there, press the full screen key below the turntable, then *3D* at the top right. The picture key beside it chooses the
+background. Your own picture is kept in Home Assistant and can be chosen on all devices; mode, speed and background are
+remembered in each browser.
 
 ## You need
 
@@ -28,6 +50,8 @@ The cards need no entry under *Resources*.
 
 ## The cards
 
+![Turntable PL-333, its controls and the record stand on a dashboard](docs/kayato.png)
+
 Everybody who opens the dashboard sees the same record, the same needle and the same volume, on every card.
 
 **KAYATO** (`kayato-card`) is the turntable itself.
@@ -35,7 +59,7 @@ Everybody who opens the dashboard sees the same record, the same needle and the 
 | Where | What happens |
 |---|---|
 | Full screen key below | the turntable fills the screen, on a phone best held sideways; without the bar the key is at the top right |
-| On the full screen | a tap beside the turntable shows or hides the keys; **3D** turns it by finger or by itself; the picture key chooses the background: a room, the record's cover, or your own picture |
+| On the full screen | a tap beside the turntable shows or hides the keys; for 3D and backgrounds see [above](#new-the-turntable-in-3d) |
 | Platter | choose a record; with one on it: titles, turn over, take off, pressing, label picture, vinyl colour |
 | Tonearm | take it by the head and lower it anywhere, it catches at the start of a title |
 | PLAY/STOP, ARM ELEVATION, SPEED | work as on the real one |
