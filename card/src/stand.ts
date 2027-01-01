@@ -72,6 +72,8 @@ export class Stand extends Card<Config> {
   private wait = 0;
   private tap = 0;
   private tapped = 0;
+  /// The sleeve under the last tap, -1 beside them.
+  private tapped_on = -1;
   private rest = 0;
   private grip: { x: number; y: number; at: number; far: boolean; t: number; v: number; on: number } | null = null;
   /// The picture of the front sleeve that is looked at; -1 is the list of titles on its back.
@@ -473,6 +475,14 @@ export class Stand extends Card<Config> {
     note.textContent = got?.length ? '' : this.t('no_titles');
     list.replaceChildren(...(got ?? []).map((x) => el('li', {}, el('span', {}, x.side && el('i', {}, x.side), x.title), x.secs > 0 && el('span', {}, `${Math.floor(x.secs / 60)}:${String(Math.round(x.secs % 60) % 60).padStart(2, '0')}`))));
   }
+  /// Puts a sleeve on that may not be in front yet: then it comes there first.
+  private fetch_and_put(i: number): void {
+    const s = this.row[i];
+    if (!s) return;
+    if (i === Math.round(this.to)) { this.put(); return; }
+    this.go(i);
+    window.setTimeout(() => { if (this.isConnected && this.row[Math.round(this.to)]?.uri === s.uri) this.put(); }, calmly() ? 0 : 450);
+  }
   /// The front sleeve is drawn out, then its record comes onto the platter.
   private put(): void {
     const s = this.row[Math.round(this.to)];
@@ -538,9 +548,13 @@ export class Stand extends Card<Config> {
     this.grip = null;
     if (!g) return;
     if (g.far) { const flick = e.timeStamp - g.t < 80 ? g.v * 0.5 : 0; this.speed = clamp(this.speed, -20, 20); this.go(Math.round(this.at + clamp(flick, -8, 8))); return; }
-    // the first click waits whether a second one comes
-    if (e.timeStamp - this.tapped < DOUBLE) { clearTimeout(this.tap); this.tapped = 0; this.other(); return; }
+    // the first click waits whether a second one comes: on a sleeve it puts the record on, beside them it changes the view
+    if (e.timeStamp - this.tapped < DOUBLE) {
+      clearTimeout(this.tap);
+      if (g.on === this.tapped_on) { this.tapped = 0; if (g.on >= 0) this.fetch_and_put(g.on); else this.other(); return; }
+    }
     this.tapped = e.timeStamp;
+    this.tapped_on = g.on;
     this.tap = window.setTimeout(() => { if (g.on === Math.round(this.to)) this.leaf(); else if (g.on >= 0) this.go(g.on); }, DOUBLE);
   }
   private wheel(e: WheelEvent): void {

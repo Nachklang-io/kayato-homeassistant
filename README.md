@@ -56,7 +56,7 @@ year, and the letters below jump to a place.
 | Design | black and gold with your logo, record shop with letter dividers, walnut (the stand is a shelf), light acrylic |
 
 Every view works with every design. Leaf by swiping, with the wheel or with the arrow keys. A tap on the front sleeve turns it
-over, in the album flow to its titles; a **double tap** goes to the next view. List, order, view and design are remembered in
+over, in the album flow to its titles; a **double tap** on a sleeve puts its record on, beside the sleeves it goes to the next view. List, order, view and design are remembered in
 each browser. The key at the top right shows the front sleeve on the **whole screen**: swipe through its front, back and
 further pictures, two fingers or a double tap bring it nearer. What the Cover Art Archive has comes there as it was scanned.
 The key (i) tells the size at the source in pixels and where the picture comes from; a stroke up or down changes between several versions of

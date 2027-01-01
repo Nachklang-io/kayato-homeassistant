@@ -1,7 +1,8 @@
 # Changelog
 
-## 0.12.1
+## 0.13.0
 
+- A double click or double tap on a sleeve puts its record on, in every view and list; beside the sleeves it changes the view as before.
 - "Label picture" shows its keys at once; further pictures come when the catalogues have answered.
 - A page that was open during an update says that it still has the older cards, and reloads at a touch.
 - No more error on an iPad while a page with the turntable is laid out.
