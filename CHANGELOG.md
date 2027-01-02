@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.1
+
+- Coloured vinyl has the same pattern in every KAYATO app. Marbled and splattered records of Spotify albums look a little
+  different than before for it.
+- docs/sync.md says how another app can show and steer the turntable while it plays.
+
 ## 0.16.0
 
 - Home Assistant keeps KAYATO's apps in step: favorites with their order, the records played last, and what you have chosen for an

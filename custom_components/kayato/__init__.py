@@ -208,7 +208,7 @@ class Kayato:
         if state["record"] and self.stack.record:
             r = self.stack.record
             state["record"] |= {"image": self.pictures.path(r.image), **self.shelf.worn(r.uri, self.stack.side >> 1, r.size)}
-            state["record"]["favorite"] = r.uri in self.favorites
+            state["record"] |= {"favorite": r.uri in self.favorites, "spotify": self.ids.of(r.uri)}
         if state["groove"]:
             for cut in state["groove"]["cuts"]:
                 cut["favorite"] = cut["uri"] in self.favorites

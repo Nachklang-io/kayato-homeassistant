@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-import zlib
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -440,7 +439,7 @@ class Shelf:
         real = [self._print(s, disc * 2 + i) for i in (0, 1)]
         ink = None
         if dye:
-            ink = {**dye.as_dict(), "seed": zlib.crc32(f"{uri}|{disc}".encode()) % 100003}
+            ink = {**dye.as_dict(), "seed": vinyl.seed(self._music.ids.of(uri) or uri, disc)}
             if dye.look == "picture":  # the picture goes over the whole record, and there is no paper on it
                 ink["faces"] = [self._pictures.path(self._face(s, disc * 2 + i), "disc") for i in (0, 1)]
         part = PART.get(size, 0.342) if dye and dye.look != "picture" else 0

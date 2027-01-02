@@ -7,6 +7,7 @@ No Home Assistant in here. After app/src/vinyl/vinyl.blood of KAYATO.
 from __future__ import annotations
 
 import re
+import zlib
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -234,6 +235,11 @@ def share(text: str, n: int) -> list[str]:
         if len(parts) == n:
             return parts
     return [text] * max(n, 1)
+
+
+def seed(name: str, disc: int) -> int:
+    """What the pattern of a record is made from: the same in every app. `name` is the number at Spotify, else the address."""
+    return zlib.crc32(f"{name}|{disc}".encode()) % 100003
 
 
 def say(look: str, a: str, b: str, through: bool) -> str:

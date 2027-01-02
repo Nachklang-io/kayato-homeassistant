@@ -11,6 +11,7 @@ from custom_components.kayato import finder, look, pictures, shelf
 from custom_components.kayato.finder import Ask, Finder
 from custom_components.kayato.music import Album
 from custom_components.kayato.record import Track
+from custom_components.kayato.sync import Ids
 
 from . import fake
 
@@ -51,6 +52,8 @@ class Session:
 
 
 class Music:
+    ids = Ids()
+
     songs = [Track(f"library://track/{i}", f"Track {i} - Remaster", 60.0) for i in range(1, 9)]
 
     async def album(self, uri):

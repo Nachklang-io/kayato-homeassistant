@@ -70,7 +70,10 @@ an app must not send fields that it does not understand.
 
 ### choice
 
-What a hand has chosen for an album. `gone` is the same as all empty: everything by itself.
+What a hand has chosen for an album. Coloured vinyl has the same pattern everywhere (from 0.16.1 on) when its `seed` is the CRC-32 of `<spotify>|<record of the album, from 0>`,
+modulo 100003, or with `uri` where there is no `spotify`.
+
+`gone` is the same as all empty: everything by itself.
 
 | Field | |
 | --- | --- |
@@ -130,7 +133,7 @@ The app makes no sound of its own meanwhile; the music comes from the player tha
 | `phase`, `touch` | `rest`, `lead` (on its way, down at `touch`), `play`, `hand` (somebody holds it), `home` (on its way back) |
 | `motor`, `fast`, `lid`, `cue_up`, `print` | The platter turns, 45 instead of 33, cover open, arm lifted, name on the label |
 | `act`, `act_at` | `put`, `turn` or `off` since `act_at`: a hand lays the record on (2.4 s), turns it (1.7 s), takes it off (1.8 s). `none` |
-| `record` | `uri`, `name`, `artist`, `size` in centimetres, `rpm`, `sides`, `favorite`, `image`, `pages` (sleeve), `labels` (pictures of both sides), `ink` (how the vinyl looks, null is black), `dye`. The `played` row with the same `uri` has its `spotify` |
+| `record` | `uri`, `name`, `artist`, `size` in centimetres, `rpm`, `sides`, `favorite`, `image`, `pages` (sleeve), `labels` (pictures of both sides), `ink` (how the vinyl looks, null is black), `dye`; from 0.16.1 on `spotify`, before that the `played` row with the same `uri` has it |
 | `side`, `cut`, `groove` | Side from 0 (0 and 1 are the first record), title under the needle, and the titles of this side: `secs`, `cuts` with `uri`, `at`, `title`, `secs` |
 | `volume`, `limit`, `player` | 0 to 1, the most that is allowed, and the speakers |
 
