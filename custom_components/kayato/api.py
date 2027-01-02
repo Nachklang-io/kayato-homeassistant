@@ -180,7 +180,7 @@ def players(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
     connection.send_result(msg["id"], _kayato(hass).music.players())
 
 
-@websocket_api.websocket_command({vol.Required("type"): "kayato/stand", vol.Required("list"): vol.In(["played", "favorites", "collection", "library"])})
+@websocket_api.websocket_command({vol.Required("type"): "kayato/stand", vol.Required("list"): vol.In(["played", "favorites", "collection", "library", "files"])})
 @websocket_api.async_response
 async def stand(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """The sleeves in the record stand."""

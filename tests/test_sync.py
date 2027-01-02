@@ -10,7 +10,7 @@ from custom_components.kayato.collection import Collection
 from custom_components.kayato.favorites import Favorites
 from custom_components.kayato.hub import Hub
 from custom_components.kayato.shelf import Shelf, Sleeve
-from custom_components.kayato.sync import GONE, PAGE, PLAYED, Ids, Ledger, cover_of
+from custom_components.kayato.sync import GONE, PAGE, PLAYED, Ids, Ledger, cover_of, own_of
 
 A, B, C = ("A" * 22, "B" * 22, "C" * 22)
 COVER = "https://i.scdn.co/image/ab67616d"
@@ -44,9 +44,14 @@ class Music:
             raise OSError
         if uri == "library://album/1":
             self.ids.note(uri, A)
+        if uri.startswith("library://album/5"):
+            self.ids.note_own(uri, own_of("Björk", "Größe"))
 
     async def search(self, words, limit, kind="album"):
         self.asked.append(words)
+        for a in self.found:
+            if a["uri"].startswith("library://album/5"):
+                self.ids.note_own(a["uri"], own_of(a["artist"], a["name"]))
         return self.found
 
 
@@ -269,6 +274,60 @@ def test_a_lost_file_takes_nothing_from_the_others(house):
     assert of(new.ask(), "favorite")[0]["gone"]
 
 
+def test_the_name_of_files():
+    assert own_of("The Testers", "Don’t Stop! (2. Mix)") == own_of("the testers", "Don't stop 2 mix") == "thetesters|dontstop2mix"
+    assert own_of("BJÖRK", "Gro\u0308ße") == "björk|größe" and own_of("", "X") == "|x" and own_of("A", " - ") == ""
+
+
+def test_files_have_a_name_that_all_know(house):
+    own = "björk|größe"
+    mine = {"t": "favorite", "kind": "album", "own": own, "name": "Größe", "artist": "Björk"}
+    house.hub.see()
+    # another app has files that are not in Music Assistant: they stay for the others
+    out = house.ask({**mine, "at": 5})
+    assert not house.favorites.rows and of(out, "favorite")[0]["own"] == own and not out["refused"]
+    # now they are there too
+    house.music.found = [{"uri": "library://album/50", "name": "Größe", "artist": "Björk", "year": None}]
+    house.hub._none.clear()
+
+    async def go():
+        await house.hub.sync("", 0, [])
+        await house.hub._job
+    asyncio.run(go())
+    assert [r["uri"] for r in house.favorites.rows] == ["library://album/50"]
+    house.favorites.drop("library://album/50")
+    house.favored()
+    (gone,) = of(house.ask(), "favorite")
+    assert gone["gone"] and gone["own"] == own
+    # one app knows that it is at Spotify as well
+    now = gone["at"] + 1
+    while house.hub._now() <= now:
+        pass
+    house.ask({**mine, "at": now, "spotify": C})
+    house.ask(choice("", now, own=own, dye="Red"))
+    rows = {(r["t"], r["spotify"], r["own"]): r["gone"] for r in house.ask()["rows"] if r["t"] != "order"}
+    assert rows["choice", C, own] is False and rows["favorite", C, own] is False
+    bad = house.ask({**mine, "at": now, "own": "Björk|Größe"}, {**mine, "at": now, "own": "x"}, {**mine, "at": now, "own": "", "uri": "file://album/1"})
+    assert [r["i"] for r in bad["refused"]] == [0, 1, 2]
+
+
+def test_files_that_had_only_an_address(house):
+    house.music.up = False
+    house.love("library://album/51")
+    house.hub.see()
+    first = house.ask()
+    house.music.up = True
+    rows = of(house.ask(since=first["rev"]), "favorite")
+    assert sorted((r["own"], r["gone"], r["at"] == 1) for r in rows) == [("", True, False), ("björk|größe", False, True)]
+    kept = json.loads(json.dumps(house.hub.ledger.saved()))
+    for r in kept["rows"]:
+        if r["gone"]:
+            r.pop("own", None)
+    again = Ledger(Ids())
+    again.restore(kept)
+    assert again.ids.key("library://album/51") == "album:björk|größe"
+
+
 def test_pages_and_a_new_beginning(house):
     house.hub.see()
     ids = [f"{i:022d}" for i in range(PAGE + 20)]
@@ -282,7 +341,7 @@ def test_pages_and_a_new_beginning(house):
 def test_kept_and_not_endless():
     ids = Ids()
     a = Ledger(ids)
-    a.see([{"t": "played", "kind": "album", "spotify": f"{i:022d}", "uri": "", "at": i + 1, "name": "x", "artist": "", "year": None, "cover": "", "secs": 0} for i in range(PLAYED + 9)], 99999)
+    a.see([{"t": "played", "kind": "album", "spotify": f"{i:022d}", "own": "", "uri": "", "at": i + 1, "name": "x", "artist": "", "year": None, "cover": "", "secs": 0} for i in range(PLAYED + 9)], 99999)
     assert len(a.rows) == PLAYED and min(r["at"] for r in a.rows.values()) == 10
     for i in range(GONE + 5):
         a.take({"t": "favorite", "kind": "album", "spotify": f"{i:022d}", "at": 5, "gone": True}, 99999)

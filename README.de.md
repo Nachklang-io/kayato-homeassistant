@@ -120,6 +120,13 @@ eine Liste, in deiner eigenen Reihenfolge oder nach dem Alphabet. Eine Playlist 
 braucht, ein Lied wird zur Single. Die Favoriten speichert KAYATO in Home Assistant; es sind nicht die von Music Assistant
 oder Spotify.
 
+### Eigene Dateien
+
+MP3, FLAC und andere Dateien spielen über Music Assistant: Füge dort *Filesystem* als Musikquelle hinzu, für einen Ordner auf dem
+Gerät oder eine Freigabe im Netz. Music Assistant liest die Tags, und die Hüllenkarte hat danach die Liste *Eigene Dateien*. Ausgefüllt
+sein sollten Album, Interpret, Titel, Nummer und CD; das Cover kommt aus der Datei oder aus dem Ordner. Lieder ohne Album findest du
+über die Suche am Plattenspieler.
+
 ### Im Gleichstand mit anderen KAYATO-Apps
 
 Home Assistant ist die gemeinsame Ablage aller KAYATO-Apps. Favoriten mit ihrer Reihenfolge, die zuletzt gespielten Platten und

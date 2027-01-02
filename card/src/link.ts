@@ -11,6 +11,8 @@ export interface State {
   tone: Tone; trouble: string;
   /// The version of the integration; a page that was open during an update still has the older cards.
   version?: string;
+  /// Music Assistant has a source with the user's own files.
+  files?: boolean;
   /// The user's records at Discogs: whether they are shown, how often the list has changed, and when it was read.
   collection: { on: boolean; rev: number; busy: boolean; at: number | null; trouble: string };
 }
@@ -27,7 +29,7 @@ export interface Measure { width: number; height: number; original: boolean }
 export interface Sleeve { uri: string; name: string; artist: string; year: number | null; size: number; pages: string[]; pick: string; discogs: string; busy: boolean; played: boolean; favorite: boolean; /** the front as a small picture */ small?: string | null;
   /// A record of the collection: its number at Discogs, its colour or edition, its album in Music Assistant, or why there is none.
   id?: string; note?: string; match?: string; missing?: boolean; unsure?: boolean }
-export type List = 'played' | 'favorites' | 'collection' | 'library';
+export type List = 'played' | 'favorites' | 'collection' | 'library' | 'files';
 export interface Title { side: string; title: string; secs: number }
 export interface Version { id: string; note: string; image: string | null; fits: boolean; dye: Dye | null }
 export interface Versions { end: boolean; short: boolean; pick: string; auto: string | null; own: string | null; list: Version[] }

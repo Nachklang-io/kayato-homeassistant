@@ -18,13 +18,17 @@ from .pictures import Pictures
 from .record import Track
 from .sound import REST, Sound, is_groove
 from .stack import Report
-from .sync import Ids
+from .sync import Ids, own_of
 
 if TYPE_CHECKING:
     from music_assistant_client import MusicAssistantClient
 
 # titles of a playlist that are pressed; more would be a very tall pile of records
 MOST = 300
+# sources whose music is somebody's own: a folder, and servers for such
+OWN = ("filesystem", "jellyfin", "plex", "emby", "opensubsonic", "audiobookshelf")
+# albums of the library that are shown, and how many are asked for at once
+ALL, SOME = 5000, 500
 
 
 @dataclass
@@ -69,7 +73,23 @@ class Music:
         """The number at Spotify of an album, a playlist or a song; it is remembered."""
         found = next((m.item_id for m in getattr(a, "provider_mappings", None) or () if m.provider_domain == "spotify"), "")
         self.ids.note(a.uri, found)
+        if a.media_type in ("album", "track") and any(m.provider_domain.startswith(OWN) for m in getattr(a, "provider_mappings", None) or ()):
+            self.ids.note_own(a.uri, own_of(", ".join(x.name for x in getattr(a, "artists", None) or []), a.name))
         return found
+
+    def own(self) -> list[str]:
+        """The sources with somebody's own files."""
+        return [p.instance_id for p in self.mass.providers if p.domain.startswith(OWN)] if self.there() else []
+
+    async def library(self, own: bool = False) -> list[dict[str, Any]]:
+        """All albums of the library, or only those that are there as files; the newest first."""
+        out: dict[str, dict[str, Any]] = {}
+        for at in range(0, ALL, SOME):
+            found = await self.mass.music.get_library_albums(limit=SOME, offset=at, order_by="timestamp_added_desc", **({"provider": self.own()} if own else {}))
+            out |= {a["uri"]: a for a in map(self._album, found)}
+            if len(found) < SOME:
+                break
+        return list(out.values())
 
     @callback
     def listen(self, report: Callable[[Report], None], volume: Callable[[str, float], None], entity: Callable[[], str | None]) -> Callable[[], None]:
@@ -231,6 +251,7 @@ class Music:
         if a.media_type != kind_of(uri):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="not_found")
         self.ids.note(uri, self._spotify(a))
+        self.ids.note_own(uri, self.ids.own(a.uri))
         secs = round(getattr(a, "duration", None) or 0) if a.media_type == "track" else 0
         return {"secs": secs, "uri": uri, "name": a.name, "artist": ", ".join(x.name for x in getattr(a, "artists", None) or []), "year": getattr(a, "year", None), "image": self.mass.get_media_item_image_url(a)}
 
@@ -240,13 +261,14 @@ class Music:
 
         a = await self.mass.music.get_item_by_uri(uri)
         self.ids.note(uri, spotify := self._spotify(a))
+        self.ids.note_own(uri, self.ids.own(a.uri))
         if a.media_type != "album" and a.media_type == kind_of(uri):
             songs = self._titles([a] if a.media_type == "track" else (await self.mass.music.get_playlist_tracks(a.item_id, a.provider))[:MOST])
             return Album(uri, None, self.mass.get_media_item_image_url(a), Ask(a.name, ", ".join(x.name for x in getattr(a, "artists", None) or []), songs, len(songs) == 1, "", "", "", ""))
         if a.media_type != "album":
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_album")
         tracks = await self.mass.music.get_album_tracks(a.item_id, a.provider)
-        songs = self._titles(sorted(tracks, key=lambda t: (t.disc_number or 0, t.track_number or 0)))
+        songs = self._titles(sorted(tracks, key=lambda t: (t.disc_number or 0, t.track_number or 9999, t.sort_name or t.name)))
         codes = dict(a.external_ids)
         return Album(uri, a.year, self.mass.get_media_item_image_url(a), Ask(
             a.name, ", ".join(x.name for x in a.artists), songs, a.album_type == AlbumType.SINGLE and len(songs) <= 4,

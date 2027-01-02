@@ -7,6 +7,7 @@ through `take`; the newer one wins. docs/sync.md says what the apps are told.
 from __future__ import annotations
 
 import re
+import unicodedata
 import uuid
 from collections.abc import Iterable
 from functools import lru_cache
@@ -36,6 +37,25 @@ def cover_of(url: str | None) -> str:
     return url if url and COVERS.fullmatch(url) else ""
 
 
+def bare(text: str) -> str:
+    """What every app makes of a name: small letters and digits, without what else ASCII has; of the rest what is no space and no punctuation."""
+    out = []
+    for c in unicodedata.normalize("NFC", text):
+        n = ord(c)
+        if n < 128:
+            out.append(c.lower() if c.isalnum() else "")
+        elif 0xC0 <= n <= 0xDE and n != 0xD7:
+            out.append(chr(n + 32))
+        elif n > 0xA0 and not 0x2000 <= n <= 0x206F:
+            out.append(c)
+    return "".join(out)
+
+
+def own_of(artist: str, name: str) -> str:
+    """The name of music that somebody has as files: the same wherever the same tags are."""
+    return f"{bare(artist)}|{bare(name)}" if bare(name) else ""
+
+
 @lru_cache(20000)
 def _named(uri: str) -> str:
     found = re.fullmatch(rf"spotify[^:/]*://(?:album|playlist|track)/({SPOTIFY})", uri)
@@ -48,6 +68,9 @@ class Ids:
     def __init__(self) -> None:
         """None."""
         self._known: dict[str, str] = {}
+        # address -> the name of one's own files, and that with its kind -> the number at Spotify
+        self._own: dict[str, str] = {}
+        self._linked: dict[str, str] = {}
         self.count = 0
 
     def of(self, uri: str) -> str:
@@ -59,10 +82,32 @@ class Ids:
         if uri and re.fullmatch(SPOTIFY, spotify) and self.of(uri) != spotify:
             self._known[uri] = spotify
             self.count += 1
+        if spotify and (own := self._own.get(uri)):
+            self._linked[f"{kind_of(uri)}:{own}"] = spotify
+
+    def own(self, uri: str) -> str:
+        """The name of one's own files, or nothing."""
+        return self._own.get(uri, "")
+
+    def note_own(self, uri: str, own: str) -> None:
+        """These are one's own files."""
+        if uri and own and self._own.get(uri) != own:
+            self._own[uri] = own
+            self.count += 1
+            self.link(kind_of(uri), own, self.of(uri))
+
+    def link(self, kind: str, own: str, spotify: str) -> None:
+        """The files have the same music as this at Spotify."""
+        if own and spotify:
+            self._linked[f"{kind}:{own}"] = spotify
+
+    def linked(self, kind: str, own: str) -> str:
+        """The number at Spotify of somebody's files."""
+        return self._linked.get(f"{kind}:{own}", "") if own else ""
 
     def key(self, uri: str) -> str:
         """The same for all addresses of the same music."""
-        return f"{kind_of(uri)}:{s}" if (s := self.of(uri)) else uri
+        return f"{kind_of(uri)}:{s}" if (s := self.of(uri) or self.own(uri)) else uri
 
     def saved(self, uris: Iterable[str]) -> dict[str, str]:
         """For the storage: those of these addresses."""
@@ -80,7 +125,7 @@ def key_of(row: Row) -> str:
         return "order"
     if row["t"] == "match":
         return f"match|{row['release']}"
-    return f"{row['t']}|" + (f"{row['kind']}:{row['spotify']}" if row["spotify"] else row["uri"])
+    return f"{row['t']}|" + (f"{row['kind']}:{s}" if (s := row["spotify"] or row["own"]) else row["uri"])
 
 
 def _whole(x: Any) -> int:
@@ -111,6 +156,12 @@ def _by_number(most: int) -> Any:
     return check
 
 
+def _own(x: Any) -> str:
+    if not isinstance(x, str) or len(x) > 1000 or (x and (x.count("|") != 1 or own_of(*x.split("|")) != x)):
+        raise vol.Invalid("own is not made as it should be")
+    return x
+
+
 def _dye(x: str) -> str:
     if re.search(r"[^\w /&+,.'()#-]", x):
         raise vol.Invalid("no words for vinyl")
@@ -120,6 +171,7 @@ def _dye(x: str) -> str:
 _URI = _fits(re.compile(r"[\w.-]{1,80}://(?:album|playlist|track)/[^\x00-\x1f\x7f]{1,400}").fullmatch, "no address")
 _WHAT = {
     vol.Required("kind"): vol.In(KINDS), vol.Optional("spotify", default=""): _fits(re.compile(SPOTIFY).fullmatch, "no number at Spotify"), vol.Optional("uri", default=""): _URI,
+    vol.Optional("own", default=""): _own,
     vol.Required("at"): _whole, vol.Optional("gone", default=False): bool,
 }
 _ABOUT = {
@@ -143,7 +195,7 @@ FRESH: dict[str, Row] = {"favorite": {**_BARE, "secs": 0}, "played": {**_BARE, "
 
 def _says(row: Row) -> Row:
     """What a row says, without when, and without the address, which each Home Assistant has for itself."""
-    return {k: v for k, v in row.items() if k not in ("at", "gone", "rev", "here", "uri")}
+    return {k: v for k, v in row.items() if k not in ("at", "gone", "rev", "here", "uri", "own")}
 
 
 class Ledger:
@@ -164,8 +216,13 @@ class Ledger:
     def restore(self, data: dict[str, Any]) -> None:
         """From the storage."""
         self.store, self.rev, self.began, self.told = data["store"], data["rev"], data["began"], data["told"]
-        self.rows = {key_of(r): r for r in data["rows"]}
+        self.rows = {key_of(r): r for r in ({"own": "", **r} for r in data["rows"])}
         self.ids.restore(data["ids"])
+        for r in self.rows.values():
+            if r.get("uri"):
+                self.ids.note_own(r["uri"], r["own"])
+            if r.get("kind"):
+                self.ids.link(r["kind"], r["own"], r["spotify"])
 
     def lost(self, kinds: set[str]) -> None:
         """The turntable's own lists of these are gone with their files, not by a hand: what is known here is laid into them again."""
@@ -189,19 +246,20 @@ class Ledger:
             at = row.get("at") or (now if self.began else BEFORE)
             if old and not old["gone"] and _says(old) == _says(row) and row.get("at", 0) <= old["at"]:
                 old["here"] = True
-                if old.get("uri") != row.get("uri"):
-                    self._set(key, {**old, "uri": row["uri"]})
+                if old.get("uri") != row.get("uri") or (row.get("own") and old["own"] != row["own"]):
+                    self._set(key, {**old, "uri": row["uri"], "own": row["own"] or old["own"]})
                 continue
-            # the same as before, and only now its number at Spotify is known
-            if row.get("spotify") and row["uri"] and (bare := self.rows.get(key_of({**row, "spotify": ""}))) and not bare["gone"] and _says(bare) == _says({**row, "spotify": ""}):
-                if old and old["at"] >= bare["at"] and not old["gone"]:
+            # the same as before, and only now it is known under this name
+            before = [r for less in ({"spotify": ""}, {"spotify": "", "own": ""}) if "uri" in row and (k := key_of({**row, **less})) != key and (r := self.rows.get(k)) and not r["gone"]]
+            if before and _says(before[0]) | {"spotify": ""} == _says(row) | {"spotify": ""}:
+                if old and old["at"] >= before[0]["at"] and not old["gone"]:
                     continue
-                at = bare["at"]
+                at = before[0]["at"]
             self._set(key, {**row, "at": max(at, old["at"] + (not row.get("at")) if old else 0), "gone": False, "here": True})
         for key, old in list(self.rows.items()):
             if not old["here"] or old["gone"] or key in there:
                 continue
-            renamed = old.get("uri") and not old.get("spotify") and self.ids.of(old["uri"])
+            renamed = old["t"] in ("favorite", "choice", "played") and old["uri"] and f"{old['t']}|{self.ids.key(old['uri'])}" != key
             if old["rev"] > self.told if renamed else old["t"] == "played":
                 del self.rows[key]
             else:
@@ -227,12 +285,16 @@ class Ledger:
         if t != "order":
             if new["uri"] and kind_of(new["uri"]) != new["kind"]:
                 raise ValueError("kind and uri do not fit")
+            if new["uri"].startswith("file:"):
+                raise ValueError("uri is for addresses of Music Assistant")
             if new["spotify"]:
                 self.ids.note(new["uri"], new["spotify"])
             else:
-                new["spotify"] = self.ids.of(new["uri"])
-            if not new["spotify"] and not new["uri"] and not (t == "match" and new["gone"]):
-                raise ValueError("neither spotify nor uri")
+                new["spotify"] = self.ids.of(new["uri"]) or self.ids.linked(new["kind"], new["own"])
+            new["own"] = new["own"] or self.ids.own(new["uri"])
+            self.ids.link(new["kind"], new["own"], new["spotify"])
+            if not new["spotify"] and not new["uri"] and not new["own"] and not (t == "match" and new["gone"]):
+                raise ValueError("neither spotify nor own nor uri")
         new["at"] = max(BEFORE, min(new["at"], now))
         key = key_of(new)
         old = self.rows.get(key)
@@ -254,8 +316,8 @@ class Ledger:
                 raise ValueError("too many favorites")
             if new.get("pos") is None:
                 new["pos"] = old["pos"] if old and not old["gone"] else max(hearts, default=0) + 1
-        if t != "order" and not new["uri"] and old:
-            new["uri"] = old["uri"]
+        if t != "order" and old:
+            new["uri"], new["own"] = new["uri"] or old["uri"], new["own"] or old["own"]
         return key, self._set(key, {"gone": False, **new, "here": False})
 
     def find(self, key: str, uri: str) -> None:

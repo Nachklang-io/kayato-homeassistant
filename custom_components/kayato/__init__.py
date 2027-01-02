@@ -208,7 +208,7 @@ class Kayato:
         if state["record"] and self.stack.record:
             r = self.stack.record
             state["record"] |= {"image": self.pictures.path(r.image), **self.shelf.worn(r.uri, self.stack.side >> 1, r.size)}
-            state["record"] |= {"favorite": r.uri in self.favorites, "spotify": self.ids.of(r.uri)}
+            state["record"] |= {"favorite": r.uri in self.favorites, "spotify": self.ids.of(r.uri), "own": self.ids.own(r.uri)}
         if state["groove"]:
             for cut in state["groove"]["cuts"]:
                 cut["favorite"] = cut["uri"] in self.favorites
@@ -217,6 +217,7 @@ class Kayato:
         state["collection"] = self.collection.state()
         state["shelf"], state["logo"], state["backdrop"], state["favorites"] = self.shelf.count, self.logo, self.backdrop, self.hearts
         state["sync"] = self.hub.ledger.rev
+        state["files"] = bool(self.music.own())
         return state
 
     @callback
@@ -246,7 +247,7 @@ class Kayato:
             **{k: a[k] for k in ("uri", "name", "artist", "year")}, "size": 17 if kind_of(a["uri"]) == "track" else 30, "pages": [image] if image else [], "small": a.get("small"),
             "pick": "", "discogs": "", "busy": False, "played": False,
         }
-        return {**shown, "favorite": a["uri"] in self.favorites, "spotify": self.ids.of(a["uri"])}
+        return {**shown, "favorite": a["uri"] in self.favorites, "spotify": self.ids.of(a["uri"]), "own": self.ids.own(a["uri"])}
 
     async def stand(self, which: str) -> list[dict[str, Any]]:
         """The sleeves of a list: those put on last, the favorites, the library, or the user's own records."""
@@ -255,9 +256,9 @@ class Kayato:
             return self._owned() if self.collection.on else []
         if which == "favorites":
             return [self._sleeve({**r, "small": self.pictures.path(r["image"], "small")}, self.pictures.path(r["image"])) for r in self.favorites.listed()]
-        if which == "library":
-            return [self._sleeve(a, a["image"]) for a in await self.music.search("", 500)]
-        return [{**self.shelf.show(s), "favorite": s.uri in self.favorites, "spotify": self.ids.of(s.uri)} for s in self.shelf.row()]
+        if which in ("library", "files"):
+            return [self._sleeve(a, a["image"]) for a in await self.music.library(which == "files")]
+        return [{**self.shelf.show(s), "favorite": s.uri in self.favorites, "spotify": self.ids.of(s.uri), "own": self.ids.own(s.uri)} for s in self.shelf.row()]
 
     def _owned(self) -> list[dict[str, Any]]:
         """The user's records at Discogs."""
@@ -268,7 +269,7 @@ class Kayato:
                 "favorite": bool(uri) and uri in self.favorites, "unsure": o.id in self.collection.unsure,
                 "uri": PREFIX + o.id, "id": o.id, "name": o.name, "artist": o.artist, "year": o.year, "size": o.size, "note": o.note,
                 "pages": self._paths(self.collection.pages(o.id) or [o.pic]), "small": self.pictures.path(o.pic, "small"),
-                "pick": "", "discogs": o.id, "busy": False, "played": False, "spotify": self.ids.of(uri or ""), "match": uri or "", "missing": uri == "",
+                "pick": "", "discogs": o.id, "busy": False, "played": False, "spotify": self.ids.of(uri or ""), "own": self.ids.own(uri or ""), "match": uri or "", "missing": uri == "",
             })
         return out
 

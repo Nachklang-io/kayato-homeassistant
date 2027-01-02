@@ -77,7 +77,7 @@ def state() -> dict:
         for c in s["groove"]["cuts"]:
             c["favorite"] = False
     return {
-        **s, "sync": LEDGER.rev, "version": "0.16.1", "logo": None, "backdrop": None, "shelf": 0, "favorites": 0, "trouble": "", "collection": {"on": False, "rev": 0, "busy": False, "at": None, "trouble": ""},
+        **s, "sync": LEDGER.rev, "version": "0.17.0", "logo": None, "backdrop": None, "shelf": 0, "favorites": 0, "trouble": "", "collection": {"on": False, "rev": 0, "busy": False, "at": None, "trouble": ""},
         "tone": {"bass": 0, "treble": 0, "balance": 0, "pitch": 0, "noise": 0, "needle": False},
     }
 

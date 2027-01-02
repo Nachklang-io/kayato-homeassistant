@@ -48,16 +48,33 @@ has changed in the app and gives what has changed elsewhere, so that an app may 
 | `t` | `favorite`, `choice`, `played`, `match` or `order`. Leave out rows of a kind that you do not know |
 | `kind` | `album`, `playlist` or `track` |
 | `spotify` | The bare id at Spotify, `""` if there is none |
-| `uri` | The address in Music Assistant, `""` if it is not known there |
+| `own` | From 0.17.0 on: the name of music that somebody has as files, see below, otherwise `""` |
+| `uri` | The address in Music Assistant, `""` if it is not known there. Never an address of the app's own |
 | `at` | Milliseconds since 1970 of the change, by the clock of the app. The future counts as now |
 | `gone` | It was taken away. Such rows stay, so that it does not come back |
 
-**What it is about** is `t`, `kind` and `spotify`; without `spotify` it is `t` and `uri`. An app must send at least one of the
-two. Whoever finds the Spotify album for a row that has only an `uri` sends both; from then on the row has both, and the one
+**What it is about** is `t`, `kind` and `spotify`; without `spotify` it is `t`, `kind` and `own`; without both `t` and `uri`. An app must send
+at least one of the three. Whoever finds the Spotify album for a row that has only an `uri` sends both; from then on the row has both, and the one
 without `spotify` comes as `gone`.
 
 **The newer `at` wins**, and with the same `at` what Home Assistant has. Fields that are left out of a change stay as they are, so
 an app must not send fields that it does not understand.
+
+### Music that somebody has as files
+
+Each app has its own files, and another app may not have them. What they have in common is their tags. So `own` is
+`artist|name`, each made bare like this: Unicode's form NFC; A to Z and U+00C0 to U+00DE (but not U+00D7) become small, which is
+32 more; of ASCII only letters and digits stay; U+0080 to U+00A0 and U+2000 to U+206F go; everything else stays. `The Testers` and
+`Don’t Stop! (Mix)` give `thetesters|dontstopmix`, `Björk` and `Größe` give `björk|größe`.
+
+- For an album: the tag of the album's artist, without it the artist that all its titles have, otherwise nothing before the `|`; and the
+  album's name. For a single track: its artist and its title. Without a name there is no `own`, and the row is not sent.
+- `cover` is `""`: pictures in files are not sent. Neither are their paths and names.
+- Who knows that the same album is at Spotify sends both; from then on it is one album.
+- Show what you can play. Rows for files that are not there stay as they are, and are never sent as `gone`.
+
+Before 0.17.0 Home Assistant refuses rows that have only `own`. The state of `kayato/subscribe` says its `version`; over `kayato/sync` alone,
+`refused` says so, and the rows are sent again when `store` or Home Assistant's version has changed.
 
 ### favorite
 
@@ -71,7 +88,7 @@ an app must not send fields that it does not understand.
 ### choice
 
 What a hand has chosen for an album. Coloured vinyl has the same pattern everywhere (from 0.16.1 on) when its `seed` is the CRC-32 of `<spotify>|<record of the album, from 0>`,
-modulo 100003, or with `uri` where there is no `spotify`.
+modulo 100003; without `spotify` with `own`, and without both with `uri`.
 
 `gone` is the same as all empty: everything by itself.
 
@@ -111,8 +128,8 @@ no album: it may be there in another service.
 
 ## The other lists
 
-`kayato/stand` with `list` `played`, `favorites`, `library` or `collection` gives the sleeves. From 0.16.0 each has `spotify`, the bare id,
-or `""`. Data and pictures of Discogs must not be kept for longer than six hours.
+`kayato/stand` with `list` `played`, `favorites`, `library`, `collection` or, from 0.17.0 on, `files` gives the sleeves. From 0.16.0 each has `spotify`, the bare id,
+or `""`, and from 0.17.0 on `own`. Data and pictures of Discogs must not be kept for longer than six hours.
 
 ## Playing along
 

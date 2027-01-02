@@ -116,6 +116,12 @@ The heart beside a record, a title or a sleeve adds it to the favorites. Albums,
 own order or by the alphabet. A playlist is pressed on as many records as it needs, a song becomes a single. The favorites are
 kept by KAYATO in Home Assistant; they are not those of Music Assistant or Spotify.
 
+### Your own files
+
+MP3, FLAC and other files play through Music Assistant: add *Filesystem* there as a music provider, for a folder on the machine or a
+share in the network. It reads the tags, and the covers card then has the list *My files*. Fill in album, artist, title, number and disc; the
+cover is taken from the file or from the folder. Songs without an album are found with the search of the turntable.
+
 ### In step with other KAYATO apps
 
 Home Assistant is the place where all KAYATO apps meet. Favorites with their order, the records played last and your choices for

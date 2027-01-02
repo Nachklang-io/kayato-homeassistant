@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.17.0
+
+- My files: the covers card has a list of its own for albums that Music Assistant reads from a folder or from a server of yours. Title,
+  artist, year, order, discs and covers come from the tags of the files.
+- Titles without a number in their tags are pressed by their names, and no longer in any order.
+- The library shows up to 5000 albums instead of 500.
+- Other KAYATO apps recognise the same files by artist and album, so that favorites and choices hold for them as well.
+
 ## 0.16.1
 
 - Coloured vinyl has the same pattern in every KAYATO app. Marbled and splattered records of Spotify albums look a little

@@ -11,7 +11,7 @@ import type { Word } from './words';
 interface Config { type: string; view?: View; design?: Design; list?: List; library?: boolean; favorites?: boolean }
 type Order = 'given' | 'artist' | 'name' | 'year';
 interface Body { e: HTMLElement; card: HTMLElement; json: string; luck: number; fine: boolean }
-const LISTS: readonly List[] = ['played', 'favorites', 'collection', 'library'], ORDERS: readonly Order[] = ['given', 'artist', 'name', 'year'];
+const LISTS: readonly List[] = ['played', 'favorites', 'collection', 'library', 'files'], ORDERS: readonly Order[] = ['given', 'artist', 'name', 'year'];
 const DOUBLE = 300, KEPT = 'kayato-covers', ABC = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 /// From so many sleeves on it is worth while to search and to sort.
 const MANY = 8;
@@ -150,7 +150,7 @@ export class Stand extends Card<Config> {
   protected show(s: State): void {
     const logo = this.scene.querySelector('.plate .logo'), src = s.logo ?? file('badge.png');
     if (logo && logo.getAttribute('src') !== src) logo.setAttribute('src', src);
-    if (this.list === 'collection' && !s.collection.on) this.list = 'played';
+    if ((this.list === 'collection' && !s.collection.on) || (this.list === 'files' && s.files === false)) this.list = 'played';
     this.choices(s);
     this.credit(s);
     const count = this.list === 'collection' ? `c${s.collection.rev}` : `${this.list} ${s.shelf} ${s.favorites}`, first = !this.count;
@@ -161,7 +161,7 @@ export class Stand extends Card<Config> {
   }
   /// The keys for the lists.
   private choices(s: State): void {
-    const lists = LISTS.filter((l) => (l !== 'collection' || s.collection.on) && (l !== 'library' || this.config.library !== false)), key = `${lists.join()} ${this.list}`;
+    const lists = LISTS.filter((l) => (l !== 'collection' || s.collection.on) && (l !== 'files' || s.files) && (l !== 'library' || this.config.library !== false)), key = `${lists.join()} ${this.list}`;
     if (this.tabs.dataset.key === key) return;
     this.tabs.dataset.key = key;
     this.tabs.replaceChildren(...lists.map((l) => click(el('button', { role: 'tab', 'aria-selected': String(l === this.list) }, this.t(`list_${l}`)), () => this.pick(l))));

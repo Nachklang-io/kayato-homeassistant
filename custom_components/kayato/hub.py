@@ -55,13 +55,13 @@ class Hub:
                 continue
             once.add(key)
             yield {
-                "t": "favorite", "kind": kind_of(r["uri"]), "spotify": ids.of(r["uri"]), "uri": r["uri"], "name": r["name"], "artist": r["artist"], "year": r["year"],
+                "t": "favorite", "kind": kind_of(r["uri"]), "spotify": ids.of(r["uri"]), "own": ids.own(r["uri"]), "uri": r["uri"], "name": r["name"], "artist": r["artist"], "year": r["year"],
                 "cover": cover_of(r["image"]), "secs": r.get("secs", 0), "pos": r["pos"],
             }
         played: dict[str, Row] = {}
         twins: dict[str, list[Sleeve]] = {}
         for s in k.shelf.sleeves.values():
-            what = {"kind": kind_of(s.uri), "spotify": ids.of(s.uri), "uri": s.uri}
+            what = {"kind": kind_of(s.uri), "spotify": ids.of(s.uri), "own": ids.own(s.uri), "uri": s.uri}
             if s.played:
                 row = {"t": "played", **what, "at": s.when, "name": s.name, "artist": s.artist, "year": s.year, "cover": cover_of(s.image), "secs": s.secs}
                 if (key := key_of(row)) not in played or played[key]["at"] <= s.when:
@@ -73,14 +73,14 @@ class Hub:
             # the same album under two addresses: what was changed last counts for both
             s = next((s for s in same if old and any(choice_of(s)[f] != old[f] for f in EMPTY)), None) or next((s for s in same if choice_of(s) != EMPTY), same[0])
             if (c := choice_of(s)) != EMPTY:
-                yield {"t": "choice", "kind": kind_of(s.uri), "spotify": ids.of(s.uri), "uri": s.uri, **c}
+                yield {"t": "choice", "kind": kind_of(s.uri), "spotify": ids.of(s.uri), "own": ids.own(s.uri), "uri": s.uri, **c}
             for other in same:
                 if choice_of(other) != c:
                     k.shelf.wear(other, c)
                     self._evened.add(other.uri)
         for release, m in k.collection.matches.items():
             if m["hand"] and m["uri"]:
-                yield {"t": "match", "release": release, "kind": kind_of(m["uri"]), "spotify": ids.of(m["uri"]), "uri": m["uri"]}
+                yield {"t": "match", "release": release, "kind": kind_of(m["uri"]), "spotify": ids.of(m["uri"]), "own": ids.own(m["uri"]), "uri": m["uri"]}
 
     def start(self, data: dict[str, Any] | None, lost: set[str]) -> None:
         """All lists have been read. `lost`: what had none."""
@@ -103,7 +103,7 @@ class Hub:
 
     def born(self, s: Sleeve) -> None:
         """An album is on the shelf for the first time: another app may have chosen something for it, or the same one under another address."""
-        row = self.ledger.rows.get(key_of({"t": "choice", "kind": kind_of(s.uri), "spotify": self.ids.of(s.uri), "uri": s.uri}))
+        row = self.ledger.rows.get(f"choice|{self.ids.key(s.uri)}")
         if row and not row["gone"]:
             self._k.shelf.wear(s, {f: row[f] for f in EMPTY})
 
@@ -114,7 +114,7 @@ class Hub:
         k = self._k
         uris = [*(r["uri"] for r in k.favorites.rows), *(s.uri for s in reversed(k.shelf.sleeves.values()) if s.played or choice_of(s) != EMPTY), *(m["uri"] for m in k.collection.matches.values() if m["hand"])]
         for uri in dict.fromkeys(uris):
-            if not uri or uri in self._asked or self.ids.of(uri):
+            if not uri or uri in self._asked or self.ids.key(uri) != uri:
                 continue
             try:
                 await k.music.about(uri)
@@ -137,6 +137,8 @@ class Hub:
             if self._k.music.has_spotify():
                 return f"spotify://{row['kind']}/{row['spotify']}"
             return row["uri"] if row["uri"] and not row["uri"].startswith("spotify") else ""
+        if row["own"]:
+            return places.get(f"{row['kind']}:{row['own']}") or (row["uri"] if self.ids.own(row["uri"]) == row["own"] else "")
         return str(row["uri"])
 
     def _missing(self) -> list[tuple[str, Row]]:
@@ -147,7 +149,7 @@ class Hub:
         return [(k, r) for k, r in self.ledger.waiting() if k not in self._none and r["t"] in ("favorite", "played") and r["kind"] != "playlist" and not self._uri(r, places)]
 
     async def _search(self) -> None:
-        """Without Spotify in Music Assistant the same music may be there from elsewhere."""
+        """Files of the same name may be there too; and without Spotify in Music Assistant its music may be there from elsewhere."""
         for key, row in self._missing():
             try:
                 found = await self._k.music.search(f"{row['artist'].split(',')[0]} {ar.bare(row['name'])}", 25, row["kind"])
@@ -155,7 +157,7 @@ class Hub:
                 _LOGGER.debug("%s", e)
                 return
             o = ar.Owned(id="", name=row["name"], artist=row["artist"])
-            if best := next((a for a in found if rate(o, a) == 3), None):
+            if best := next((a for a in found if (rate(o, a) == 3 if row["spotify"] else self.ids.own(a["uri"]) == row["own"])), None):
                 self.ids.note(best["uri"], row["spotify"])
                 self.ledger.find(key, best["uri"])
             else:
@@ -187,7 +189,7 @@ class Hub:
         self._told(news)
 
     def _wear(self, key: str, row: Row) -> bool:
-        same = [s for s in self._k.shelf.sleeves.values() if key_of({"t": "choice", "kind": kind_of(s.uri), "spotify": self.ids.of(s.uri), "uri": s.uri}) == key]
+        same = [s for s in self._k.shelf.sleeves.values() if f"choice|{self.ids.key(s.uri)}" == key]
         for s in same:
             self._k.shelf.wear(s, {f: row[f] for f in EMPTY})
         self._k.shelf.worn_by({s.uri for s in same})
