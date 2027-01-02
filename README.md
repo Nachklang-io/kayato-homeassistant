@@ -116,6 +116,13 @@ The heart beside a record, a title or a sleeve adds it to the favorites. Albums,
 own order or by the alphabet. A playlist is pressed on as many records as it needs, a song becomes a single. The favorites are
 kept by KAYATO in Home Assistant; they are not those of Music Assistant or Spotify.
 
+### In step with other KAYATO apps
+
+Home Assistant is the place where all KAYATO apps meet. Favorites with their order, the records played last and your choices for
+each album (pressing, colour, label pictures) are the same in every app that is connected to it; the newest change counts. An app
+that was away catches up when it comes back. What lies on the turntable, the speakers and the sound stay each app's own. An app
+needs 0.16.0 or newer here; [docs/sync.md](docs/sync.md) describes the interface.
+
 ### Pressings and colours
 
 KAYATO looks for the real record of an album: its cover and back, its labels, which titles are on which side, and the colour

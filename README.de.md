@@ -120,6 +120,13 @@ eine Liste, in deiner eigenen Reihenfolge oder nach dem Alphabet. Eine Playlist 
 braucht, ein Lied wird zur Single. Die Favoriten speichert KAYATO in Home Assistant; es sind nicht die von Music Assistant
 oder Spotify.
 
+### Im Gleichstand mit anderen KAYATO-Apps
+
+Home Assistant ist die gemeinsame Ablage aller KAYATO-Apps. Favoriten mit ihrer Reihenfolge, die zuletzt gespielten Platten und
+deine Auswahl je Album (Pressung, Farbe, Aufdruck) sind in jeder verbundenen App gleich; die neueste Änderung zählt. War eine App
+nicht verbunden, holt sie alles nach. Was auf dem Plattenspieler liegt, die Lautsprecher und der Klang bleiben Sache jeder App. Hier
+ist dafür mindestens 0.16.0 nötig; [docs/sync.md](docs/sync.md) beschreibt die Schnittstelle (englisch).
+
 ### Pressungen und Farben
 
 KAYATO sucht zu einem Album die echte Platte: Cover und Rückseite, Mittelbilder, welche Titel auf welcher Seite sind und die

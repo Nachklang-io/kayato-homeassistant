@@ -183,7 +183,7 @@ a { color: var(--primary-color); }
 [data-at=crate] .sleeve::after { display: none; }
 .named { display: flex; flex-direction: column; gap: 6px; height: 100%; box-sizing: border-box; padding: 12%; color: #f4ece0; background: linear-gradient(150deg, #5a2a26, #2b1716); }
 .named b { font-size: 1.2rem; }
-.back { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; padding: 7%; overflow-y: auto; overscroll-behavior: contain; color: #2c2721; background: linear-gradient(135deg, #f3ead6, #ddd0b5); font-size: clamp(.68rem, calc(var(--s) * .042), .95rem); }
+.face > .back { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; padding: 7%; overflow-y: auto; overscroll-behavior: contain; color: #2c2721; background: linear-gradient(135deg, #f3ead6, #ddd0b5); font-size: clamp(.68rem, calc(var(--s) * .042), .95rem); }
 .back p { margin: 4px 0; }
 .back ol { list-style: none; margin: 0; padding: 0; }
 .back li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-top: 1px solid rgba(60, 45, 25, .18); }

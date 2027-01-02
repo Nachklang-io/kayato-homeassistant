@@ -41,6 +41,10 @@ class Sleeve:
     size: int = 30
     # it has been on the platter
     played: bool = False
+    # when that was last, in milliseconds since 1970; before that was kept only the order is known: 1, 2, 3 ...
+    when: int = 0
+    # of a single song its length
+    secs: int = 0
     # what was found by itself, and the version that a hand has chosen with what was found of it
     auto: ar.Art = field(default_factory=ar.Art)
     pick: str = ""
@@ -80,6 +84,8 @@ class Shelf:
 
     def __init__(self, music: Music, finder: Finder, pictures: Pictures, changed: Callable[[str], None], enabled: Callable[[], bool]) -> None:
         """Empty."""
+        # is told of every sleeve that is new
+        self.born: Callable[[Sleeve], None] = lambda _: None
         self._music, self._finder, self._pictures, self._changed, self._enabled = music, finder, pictures, changed, enabled
         self.sleeves: dict[str, Sleeve] = {}  # the newest last
         self.count = 0
@@ -101,6 +107,8 @@ class Shelf:
         for row in data.get("sleeves", []):
             s = Sleeve.from_dict(row)
             self.sleeves[s.uri] = s
+        for i, s in enumerate(s for s in self.sleeves.values() if s.played):
+            s.when = s.when or i + 1
 
     def _news(self, uri: str) -> None:
         self.count += 1
@@ -123,8 +131,11 @@ class Shelf:
         """The album as a record; its sleeve comes to the front of the stand."""
         self._albums.pop(uri, None)  # the source may have changed it
         a = await self._album(uri)
-        s = self.sleeves.pop(uri, None) or Sleeve(uri, a.ask.name, a.ask.artist)
+        if not (s := self.sleeves.pop(uri, None)):
+            self.born(s := Sleeve(uri, a.ask.name, a.ask.artist))
         s.name, s.artist, s.year, s.image, s.played = a.ask.name, a.ask.artist, a.year, a.image, True
+        s.secs = round(a.ask.songs[0].secs) if kind_of(uri) == "track" else 0
+        s.when = max(int(time.time() * 1000), 1 + max((x.when for x in self.sleeves.values()), default=0))
         self.sleeves[uri] = s
         while len(self.sleeves) > KEPT:
             self.sleeves.pop(next(iter(self.sleeves)))
@@ -244,7 +255,7 @@ class Shelf:
         if uri:
             self.seek(uri)
         for s in self.row():
-            if s.art.discogs or s.theirs:
+            if s.art.discogs or s.theirs or (s.pick and not s.own.asked):
                 self.seek(s.uri)
 
     # -- hands -------------------------------------------------------------------------------------------------------
@@ -252,7 +263,8 @@ class Shelf:
     async def _sleeve(self, uri: str) -> Sleeve:
         if uri not in self.sleeves:  # from the library, never played: it goes to the very back
             a = await self._album(uri)
-            self.sleeves = {uri: Sleeve(uri, a.ask.name, a.ask.artist, a.year, a.image), **self.sleeves}
+            self.born(s := Sleeve(uri, a.ask.name, a.ask.artist, a.year, a.image))
+            self.sleeves = {uri: s, **self.sleeves}
         return self.sleeves[uri]
 
     async def choose(self, uri: str, pick: str) -> None:
@@ -261,14 +273,44 @@ class Shelf:
         if s.pick == pick:
             return
         # another pressing has other labels
-        s.pick, s.own, s.prints, s.wholes = pick, ar.Art(), {}, {}
+        s.pick, s.prints, s.wholes = pick, {}, {}
         s.front = any(v.id == pick and not v.fits for v in self._lists.get(uri, (0, []))[1])
-        self._came.pop(uri, None)
-        if job := self._jobs.pop(uri, None):
-            job.cancel()
-            self.busy.discard(uri)
+        self._anew(s)
         self.seek(uri)
         self._news(uri)
+
+    def _anew(self, s: Sleeve) -> None:
+        """What was found of another pressing does not count any more."""
+        s.own = ar.Art()
+        self._came.pop(s.uri, None)
+        if job := self._jobs.pop(s.uri, None):
+            job.cancel()
+            self.busy.discard(s.uri)
+
+    def wear(self, s: Sleeve, choice: dict[str, Any]) -> None:
+        """Takes over what was chosen elsewhere."""
+        new = s.pick != choice["pick"]
+        s.pick, s.front, s.dye, s.prints, s.wholes = choice["pick"], choice["front"], choice["dye"], dict(choice["prints"]), dict(choice["wholes"])
+        if new:
+            self._anew(s)
+
+    def worn_by(self, uris: set[str]) -> None:
+        """These have got a choice from elsewhere."""
+        for uri in uris:
+            self.seek(uri)
+            self._news(uri)
+
+    def lay(self, uri: str, name: str, artist: str, year: int | None, image: str | None, when: int, secs: int = 0) -> None:
+        """A record that was put on elsewhere. What is known of it here stays."""
+        if not (s := self.sleeves.get(uri)):
+            s = self.sleeves[uri] = Sleeve(uri, name, artist, year, image, 17 if kind_of(uri) == "track" else 30)
+            self.born(s)
+        s.name, s.artist, s.year, s.image = name, artist, year, image or s.image
+        s.played, s.when, s.secs = True, when, secs or s.secs
+        # the newest last, and what was never put on at the very back
+        self.sleeves = {x.uri: x for x in sorted(self.sleeves.values(), key=lambda x: (x.played, x.when))}
+        while len(self.sleeves) > KEPT:
+            self.sleeves.pop(next(iter(self.sleeves)))
 
     async def settle(self, uri: str, secs: float) -> None:
         """Waits a while for what is being looked up."""

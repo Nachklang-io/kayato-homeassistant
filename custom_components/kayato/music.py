@@ -18,6 +18,7 @@ from .pictures import Pictures
 from .record import Track
 from .sound import REST, Sound, is_groove
 from .stack import Report
+from .sync import Ids
 
 if TYPE_CHECKING:
     from music_assistant_client import MusicAssistantClient
@@ -39,9 +40,9 @@ class Album:
 class Music:
     """The titles come from any source of Music Assistant and sound on any of its players."""
 
-    def __init__(self, hass: HomeAssistant, pictures: Pictures) -> None:
+    def __init__(self, hass: HomeAssistant, pictures: Pictures, ids: Ids) -> None:
         """Nothing is connected before it is needed: Music Assistant may start later."""
-        self.hass, self.pictures = hass, pictures
+        self.hass, self.pictures, self.ids = hass, pictures, ids
         self._sides: dict[str, tuple[list[str], bool]] = {}
         self.sound: Sound | None = None
 
@@ -52,6 +53,23 @@ class Music:
             if entry.state is ConfigEntryState.LOADED:
                 return entry.runtime_data.mass
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_music_assistant")
+
+    def there(self) -> bool:
+        """It can be asked."""
+        try:
+            return bool(self.mass.providers)
+        except HomeAssistantError:
+            return False
+
+    def has_spotify(self) -> bool:
+        """Spotify is one of its sources."""
+        return self.there() and any(p.domain == "spotify" for p in self.mass.providers)
+
+    def _spotify(self, a: Any) -> str:
+        """The number at Spotify of an album, a playlist or a song; it is remembered."""
+        found = next((m.item_id for m in getattr(a, "provider_mappings", None) or () if m.provider_domain == "spotify"), "")
+        self.ids.note(a.uri, found)
+        return found
 
     @callback
     def listen(self, report: Callable[[Report], None], volume: Callable[[str, float], None], entity: Callable[[], str | None]) -> Callable[[], None]:
@@ -178,6 +196,7 @@ class Music:
     # -- records -----------------------------------------------------------------------------------------------------
 
     def _album(self, a: Any) -> dict[str, Any]:
+        self._spotify(a)
         artists = getattr(a, "artists", None) or []
         return {
             "uri": a.uri, "name": a.name, "artist": ", ".join(x.name for x in artists), "year": getattr(a, "year", None),
@@ -211,13 +230,16 @@ class Music:
         a = await self.mass.music.get_item_by_uri(uri)
         if a.media_type != kind_of(uri):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="not_found")
-        return {"uri": uri, "name": a.name, "artist": ", ".join(x.name for x in getattr(a, "artists", None) or []), "year": getattr(a, "year", None), "image": self.mass.get_media_item_image_url(a)}
+        self.ids.note(uri, self._spotify(a))
+        secs = round(getattr(a, "duration", None) or 0) if a.media_type == "track" else 0
+        return {"secs": secs, "uri": uri, "name": a.name, "artist": ", ".join(x.name for x in getattr(a, "artists", None) or []), "year": getattr(a, "year", None), "image": self.mass.get_media_item_image_url(a)}
 
     async def album(self, uri: str) -> Album:
         """An album with its titles; a playlist or a song is made into one."""
         from music_assistant_models.enums import AlbumType, ExternalID  # noqa: PLC0415
 
         a = await self.mass.music.get_item_by_uri(uri)
+        self.ids.note(uri, spotify := self._spotify(a))
         if a.media_type != "album" and a.media_type == kind_of(uri):
             songs = self._titles([a] if a.media_type == "track" else (await self.mass.music.get_playlist_tracks(a.item_id, a.provider))[:MOST])
             return Album(uri, None, self.mass.get_media_item_image_url(a), Ask(a.name, ", ".join(x.name for x in getattr(a, "artists", None) or []), songs, len(songs) == 1, "", "", "", ""))
@@ -225,7 +247,6 @@ class Music:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_album")
         tracks = await self.mass.music.get_album_tracks(a.item_id, a.provider)
         songs = self._titles(sorted(tracks, key=lambda t: (t.disc_number or 0, t.track_number or 0)))
-        spotify = next((m.item_id for m in a.provider_mappings if m.provider_domain == "spotify"), "")
         codes = dict(a.external_ids)
         return Album(uri, a.year, self.mass.get_media_item_image_url(a), Ask(
             a.name, ", ".join(x.name for x in a.artists), songs, a.album_type == AlbumType.SINGLE and len(songs) <= 4,

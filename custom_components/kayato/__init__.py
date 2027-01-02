@@ -32,11 +32,13 @@ from .collection import PREFIX, Collection
 from .const import CONF_ARCHIVES, CONF_COLLECTION, CONF_KEY, CONF_LIMIT, CONF_PLAYER, CONF_USER, DOMAIN, FILES, MUSIC, VERSION
 from .favorites import Favorites, kind_of
 from .finder import Barred, Finder, Gone
+from .hub import Hub
 from .music import Music
 from .pictures import Pictures
 from .shelf import STORE, Shelf
 from .sound import Sound
 from .stack import Stack
+from .sync import Ids
 
 PLATFORMS = [Platform.BUTTON, Platform.COVER, Platform.MEDIA_PLAYER, Platform.NUMBER, Platform.SELECT, Platform.SENSOR, Platform.SWITCH]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -52,7 +54,8 @@ class Kayato:
         self.hass, self.entry = hass, entry
         session = async_get_clientsession(hass)
         self.pictures = Pictures(session)
-        self.music = Music(hass, self.pictures)
+        self.ids = Ids()
+        self.music = Music(hass, self.pictures, self.ids)
         self.finder = Finder(session, self.pictures, lambda: entry.options.get(CONF_KEY, "").strip())
         self.shelf = Shelf(self.music, self.finder, self.pictures, self._found, lambda: entry.options.get(CONF_ARCHIVES, True))
         self.stack = Stack(self.music, time.time, self._changed, entry.options.get(CONF_LIMIT, 60) / 100)
@@ -68,7 +71,10 @@ class Kayato:
         self.backdrop: str | None = None
         self.collection = Collection(self.finder, lambda words: self.music.search(words, 25), self._collected)
         self._matches: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.collection")
-        self.favorites = Favorites()
+        self.favorites = Favorites(self.ids.key, lambda: self.ids.count)
+        self.hub = Hub(self, self.ids)
+        self.shelf.born = self.hub.born
+        self._ledger: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.sync")
         self._hearts: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.favorites")
         self._watchers: list[Callable[[], None]] = []
         self._first = entry.options.get(CONF_PLAYER)
@@ -85,6 +91,8 @@ class Kayato:
         self.options()
         if hearts := await self._hearts.async_load():
             self.favorites.restore(hearts)
+        none = {t for t, there in (("favorite", hearts), ("order", hearts), ("played", sleeves), ("choice", sleeves), ("match", matches)) if not there}
+        self.hub.start(await self._ledger.async_load(), none)
         if logo := await self._logos.async_load():
             self.logo = self.pictures.give(b64decode(logo["png"]))
         if backdrop := await self._backdrops.async_load():
@@ -110,6 +118,7 @@ class Kayato:
     def _collected(self) -> None:
         """Something about the collection is new."""
         self._matches.async_delay_save(self.collection.saved, 3)
+        self.hub.see()
         self._changed()
 
     @callback
@@ -146,10 +155,21 @@ class Kayato:
     @callback
     def _found(self, uri: str) -> None:
         """Something about an album is new."""
-        self._sleeves.async_delay_save(self.shelf.saved, 5)
+        self.shelved()
         if self.stack.record and self.stack.record.uri == uri:
             self.hass.async_create_task(self._anew(uri))
+
+    @callback
+    def shelved(self) -> None:
+        """Something in the stand is new."""
+        self._sleeves.async_delay_save(self.shelf.saved, 5)
+        self.hub.see()
         self._changed()
+
+    @callback
+    def keep(self) -> None:
+        """Something that other apps want to know is new."""
+        self._ledger.async_delay_save(self.hub.ledger.saved, 4)
 
     async def _anew(self, uri: str) -> None:
         try:
@@ -196,6 +216,7 @@ class Kayato:
         state["tone"], state["trouble"] = asdict(self.sound.tone), self.sound.trouble
         state["collection"] = self.collection.state()
         state["shelf"], state["logo"], state["backdrop"], state["favorites"] = self.shelf.count, self.logo, self.backdrop, self.hearts
+        state["sync"] = self.hub.ledger.rev
         return state
 
     @callback
@@ -203,6 +224,7 @@ class Kayato:
         """The favorites have changed."""
         self.hearts += 1
         self._hearts.async_delay_save(self.favorites.saved, 2)
+        self.hub.see()
         self._changed()
 
     async def favor(self, uri: str, on: bool) -> None:
@@ -224,7 +246,7 @@ class Kayato:
             **{k: a[k] for k in ("uri", "name", "artist", "year")}, "size": 17 if kind_of(a["uri"]) == "track" else 30, "pages": [image] if image else [], "small": a.get("small"),
             "pick": "", "discogs": "", "busy": False, "played": False,
         }
-        return {**shown, "favorite": a["uri"] in self.favorites}
+        return {**shown, "favorite": a["uri"] in self.favorites, "spotify": self.ids.of(a["uri"])}
 
     async def stand(self, which: str) -> list[dict[str, Any]]:
         """The sleeves of a list: those put on last, the favorites, the library, or the user's own records."""
@@ -235,7 +257,7 @@ class Kayato:
             return [self._sleeve({**r, "small": self.pictures.path(r["image"], "small")}, self.pictures.path(r["image"])) for r in self.favorites.listed()]
         if which == "library":
             return [self._sleeve(a, a["image"]) for a in await self.music.search("", 500)]
-        return [{**self.shelf.show(s), "favorite": s.uri in self.favorites} for s in self.shelf.row()]
+        return [{**self.shelf.show(s), "favorite": s.uri in self.favorites, "spotify": self.ids.of(s.uri)} for s in self.shelf.row()]
 
     def _owned(self) -> list[dict[str, Any]]:
         """The user's records at Discogs."""
@@ -243,9 +265,10 @@ class Kayato:
         for o in self.collection.listed():
             uri = self.collection.match(o.id)
             out.append({
+                "favorite": bool(uri) and uri in self.favorites, "unsure": o.id in self.collection.unsure,
                 "uri": PREFIX + o.id, "id": o.id, "name": o.name, "artist": o.artist, "year": o.year, "size": o.size, "note": o.note,
                 "pages": self._paths(self.collection.pages(o.id) or [o.pic]), "small": self.pictures.path(o.pic, "small"),
-                "pick": "", "discogs": o.id, "busy": False, "played": False, "match": uri or "", "missing": uri == "", "unsure": o.id in self.collection.unsure, "favorite": bool(uri) and uri in self.favorites,
+                "pick": "", "discogs": o.id, "busy": False, "played": False, "spotify": self.ids.of(uri or ""), "match": uri or "", "missing": uri == "",
             })
         return out
 
@@ -366,6 +389,9 @@ class Kayato:
         await self.sound.close()
         await self._sounds.async_save(self.sound.saved())
         await self.collection.close()
+        await self.hub.close()
+        self.hub.see()
+        await self._ledger.async_save(self.hub.ledger.saved())
         await self._matches.async_save(self.collection.saved())
         await self.shelf.close()
         await self._store.async_save(self.stack.saved())
@@ -464,4 +490,5 @@ async def async_remove_entry(hass: HomeAssistant, entry: KayatoEntry) -> None:
     await Store(hass, 1, f"{DOMAIN}.backdrop").async_remove()
     await Store(hass, 1, f"{DOMAIN}.favorites").async_remove()
     await Store(hass, 1, f"{DOMAIN}.sound").async_remove()
+    await Store(hass, 1, f"{DOMAIN}.sync").async_remove()
     await Store(hass, 1, f"{DOMAIN}.collection").async_remove()

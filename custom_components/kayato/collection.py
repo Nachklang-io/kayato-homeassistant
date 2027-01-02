@@ -72,9 +72,10 @@ class Collection:
         if self._job:
             self._job.cancel()
             self._job = None
-        self._news()
+        self.news()
 
-    def _news(self) -> None:
+    def news(self) -> None:
+        """Something is new."""
         self.rev += 1
         self._changed()
 
@@ -89,7 +90,7 @@ class Collection:
         clock = time.monotonic()
         if self.records and clock - self._came >= OLD:
             self.records, self._at = {}, None
-            self._news()
+            self.news()
         if not self.on or self._job or (not now and (clock - self._came < FRESH or clock - self._tried < AGAIN)):
             return
         self._tried = clock
@@ -117,13 +118,13 @@ class Collection:
             if self._job is me:
                 self._job = None
         self.trouble = trouble
-        self._news()
+        self.news()
 
     def _part(self, found: list[Owned]) -> None:
         self.records = {o.id: o for o in found}
         # as old as may be: when the rest does not come it is read again soon
         self._came = time.monotonic() - FRESH
-        self._news()
+        self.news()
 
     async def close(self) -> None:
         """Stops reading."""
@@ -182,7 +183,7 @@ class Collection:
         """This album it is, or there is none."""
         self.matches[id_] = {"uri": uri, "hand": hand, "at": time.time()}
         self.unsure.pop(id_, None)
-        self._news()
+        self.news()
 
     async def look(self, id_: str) -> tuple[str, list[dict[str, Any]]]:
         """The album of a record; or nothing, and those that it could be."""
@@ -209,5 +210,5 @@ class Collection:
             self.set(id_, "", False)
             return "", []
         self.unsure[id_] = [a for n, a in sorted(found, key=lambda x: -x[0]) if n]
-        self._news()
+        self.news()
         return "", self.unsure[id_]

@@ -20,6 +20,7 @@ from .const import DOMAIN
 from .favorites import KINDS, ORDERS, kind_of
 from .record import LEAD_IN
 from .sound import RANGES
+from .sync import PAGE
 
 if TYPE_CHECKING:
     from . import Kayato
@@ -256,6 +257,16 @@ def favorites(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
     connection.send_result(msg["id"], {"by": kayato.favorites.by, "list": [{**r, "kind": kind_of(r["uri"]), "image": kayato.pictures.path(r["image"])} for r in kayato.favorites.listed()]})
 
 
+@websocket_api.websocket_command({
+    vol.Required("type"): "kayato/sync", vol.Required("v"): 1, vol.Optional("store", default=""): vol.All(str, vol.Length(max=64)),
+    vol.Optional("since", default=0): vol.All(int, vol.Range(min=0)), vol.Optional("changes", default=list): vol.All(list, vol.Length(max=PAGE)),
+})
+@websocket_api.async_response
+async def sync(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Keeps another KAYATO app in step, see docs/sync.md."""
+    connection.send_result(msg["id"], await _kayato(hass).hub.sync(msg["store"], msg["since"], msg["changes"]))
+
+
 @websocket_api.websocket_command({vol.Required("type"): "kayato/versions", vol.Required("uri"): vol.All(str, vol.Length(max=500))})
 @websocket_api.async_response
 async def versions(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
@@ -359,7 +370,7 @@ class SoundView(HomeAssistantView):
 @callback
 def register(hass: HomeAssistant) -> None:
     """Once for the life of Home Assistant."""
-    for command in (subscribe, do, search, players, stand, match, matched, lay, titles, pages, takes, prints, measure, favorites, versions, logo, backdrop):
+    for command in (subscribe, do, search, players, stand, match, matched, lay, titles, pages, takes, prints, measure, favorites, sync, versions, logo, backdrop):
         websocket_api.async_register_command(hass, command)
     hass.http.register_view(CoverView(hass))
     hass.http.register_view(SoundView(hass))

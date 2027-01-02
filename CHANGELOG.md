@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.0
+
+- Home Assistant keeps KAYATO's apps in step: favorites with their order, the records played last, and what you have chosen for an
+  album (pressing, colour, label pictures) are the same in every KAYATO app that is connected. The newest change counts. What is
+  on the turntable, the speakers and the sound stay each app's own. docs/sync.md describes it for other apps.
+- The same album counts as one favorite, no matter whether it comes from the library or straight from Spotify.
+- The key for the title before is as dark as the others on the control card.
+
 ## 0.15.1
 
 - Your own logo can be read on the front strip of the turntable, too: a logo with an outline round its letters, or one on a
