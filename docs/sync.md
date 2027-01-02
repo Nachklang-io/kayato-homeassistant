@@ -1,7 +1,7 @@
 # Keeping other KAYATO apps in step
 
 KAYATO for Home Assistant is the place where favorites, the records played last and the choices for each album are kept for
-all KAYATO apps. What lies on a turntable, its speakers and its sound are each app's own and are not shared.
+all KAYATO apps. What lies on a turntable, its speakers and its sound are each app's own, unless the app plays along, see the end.
 
 Everything goes over Home Assistant's WebSocket API, with an access token of the user. There is one command. It takes what
 has changed in the app and gives what has changed elsewhere, so that an app may connect, ask once and leave.
@@ -110,3 +110,40 @@ no album: it may be there in another service.
 
 `kayato/stand` with `list` `played`, `favorites`, `library` or `collection` gives the sleeves. From 0.16.0 each has `spotify`, the bare id,
 or `""`. Data and pictures of Discogs must not be kept for longer than six hours.
+
+## Playing along
+
+An app may offer a switch, off at first: while Home Assistant plays, show its turntable and steer it. Nothing else than 0.16.0 is needed.
+The app makes no sound of its own meanwhile; the music comes from the player that Home Assistant has chosen.
+
+- Stay connected and send `{"id": 1, "type": "kayato/subscribe"}`. The state comes at once and after every change, always whole. Shown
+  has to be what it says, not what the app has just asked for.
+- **Begins** when `phase` is not `rest` and there is a `record`. An app that plays by itself at that moment is not interrupted: it joins
+  when its own needle is up. **Ends** when the switch is off, `record` is null, `phase` has been `rest` for ten minutes, or the connection has
+  been lost for half a minute. Then the app's own turntable is as it was before, with the arm on its rest.
+- What the app itself has on its turntable is not sent to Home Assistant, and what was played along is not sent as `played`.
+
+| State | |
+| --- | --- |
+| `now` | The clock of Home Assistant in seconds. Keep the largest `now` minus own clock of the last 20 messages, and add it to the own clock |
+| `at`, `stamp`, `runs`, `hold` | The needle is at second `at` of the side; if `runs`, at `at + max(0, clock - stamp)`, but never beyond `hold` unless that is null |
+| `phase`, `touch` | `rest`, `lead` (on its way, down at `touch`), `play`, `hand` (somebody holds it), `home` (on its way back) |
+| `motor`, `fast`, `lid`, `cue_up`, `print` | The platter turns, 45 instead of 33, cover open, arm lifted, name on the label |
+| `act`, `act_at` | `put`, `turn` or `off` since `act_at`: a hand lays the record on (2.4 s), turns it (1.7 s), takes it off (1.8 s). `none` |
+| `record` | `uri`, `name`, `artist`, `size` in centimetres, `rpm`, `sides`, `favorite`, `image`, `pages` (sleeve), `labels` (pictures of both sides), `ink` (how the vinyl looks, null is black), `dye`. The `played` row with the same `uri` has its `spotify` |
+| `side`, `cut`, `groove` | Side from 0 (0 and 1 are the first record), title under the needle, and the titles of this side: `secs`, `cuts` with `uri`, `at`, `title`, `secs` |
+| `volume`, `limit`, `player` | 0 to 1, the most that is allowed, and the speakers |
+
+Pictures are addresses at Home Assistant that need no token. Hands go the other way with `{"type": "kayato/do", "what": …, "value": …}`:
+
+| `what` | `value` |
+| --- | --- |
+| `start` (PLAY/STOP, also stops), `stop`, `turn`, `off` | none |
+| `step` | 1 or -1, title forward or back |
+| `title` | Second of the side to start at |
+| `cue`, `lid`, `fast`, `print` | true or false |
+| `side` | Side from 0, for another record of the album |
+| `put` | The `uri` to lay on; `spotify://album/ID` works where Music Assistant has Spotify. `start` right after it waits for the hand |
+| `take`, then `drop` | none, then the second of the side, or null for the rest. Both over the same connection |
+| `volume` | 0 to 1 |
+| `player` | An `id` from `kayato/players` |
