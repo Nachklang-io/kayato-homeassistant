@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 # titles of a playlist that are pressed; more would be a very tall pile of records
 MOST = 300
 # sources whose music is somebody's own: a folder, and servers for such
-OWN = ("filesystem", "jellyfin", "plex", "emby", "opensubsonic", "audiobookshelf")
+OWN = ("filesystem", "webdav", "jellyfin", "plex", "emby", "opensubsonic", "audiobookshelf", "ibroadcast", "feiniu_music")
 # albums of the library that are shown, and how many are asked for at once
 ALL, SOME = 5000, 500
 
@@ -84,19 +84,34 @@ class Music:
     async def library(self, own: bool = False) -> list[dict[str, Any]]:
         """All albums of the library, or only those that are there as files; the newest first."""
         out: dict[str, dict[str, Any]] = {}
+        sources = self.own() if own else []
+        # without a source to ask for, Music Assistant would give the whole library
+        if own and not sources:
+            return []
         for at in range(0, ALL, SOME):
-            found = await self.mass.music.get_library_albums(limit=SOME, offset=at, order_by="timestamp_added_desc", **({"provider": self.own()} if own else {}))
+            found = await self.mass.music.get_library_albums(limit=SOME, offset=at, order_by="timestamp_added_desc", **({"provider": sources} if own else {}))
             out |= {a["uri"]: a for a in map(self._album, found)}
             if len(found) < SOME:
                 break
         return list(out.values())
 
     @callback
-    def listen(self, report: Callable[[Report], None], volume: Callable[[str, float], None], entity: Callable[[], str | None]) -> Callable[[], None]:
-        """Reports the queue of the player that `entity` names."""
+    def listen(self, report: Callable[[Report], None], volume: Callable[[str, float], None], entity: Callable[[], str | None], sources: Callable[[], None], albums: Callable[[], None]) -> Callable[[], None]:
+        """Reports the queue of the player that `entity` names, and tells when the sources or the albums of the library are others."""
         from music_assistant_models.enums import EventType  # noqa: PLC0415  comes with Music Assistant
 
         def news(event: Any) -> None:
+            if event.event == EventType.PROVIDERS_UPDATED:
+                sources()
+                return
+            # while it reads a source, it is silent about the single albums and tells only when all is read
+            if event.event == EventType.MUSIC_SYNC_COMPLETED:
+                albums()
+                return
+            if event.event in (EventType.MEDIA_ITEM_ADDED, EventType.MEDIA_ITEM_DELETED):
+                if str(event.object_id).startswith("library://album/"):
+                    albums()
+                return
             name = entity()
             if not name or not (player := self.player(name)):
                 return
@@ -109,7 +124,9 @@ class Music:
                 return
             report(self._report(name, q, self._runs_in(name)))
 
-        return self.mass.subscribe(news, (EventType.QUEUE_UPDATED, EventType.QUEUE_TIME_UPDATED, EventType.PLAYER_UPDATED))
+        queues = (EventType.QUEUE_UPDATED, EventType.QUEUE_TIME_UPDATED, EventType.PLAYER_UPDATED)
+        library = (EventType.PROVIDERS_UPDATED, EventType.MUSIC_SYNC_COMPLETED, EventType.MEDIA_ITEM_ADDED, EventType.MEDIA_ITEM_DELETED)
+        return self.mass.subscribe(news, queues + library)
 
     def _runs_in(self, player: str) -> bool:
         return self._sides.get(player, ([], False))[1]

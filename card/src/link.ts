@@ -13,6 +13,8 @@ export interface State {
   version?: string;
   /// Music Assistant has a source with the user's own files.
   files?: boolean;
+  /// How often the library has changed.
+  albums?: number;
   /// The user's records at Discogs: whether they are shown, how often the list has changed, and when it was read.
   collection: { on: boolean; rev: number; busy: boolean; at: number | null; trouble: string };
 }

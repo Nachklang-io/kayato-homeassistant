@@ -21,7 +21,7 @@ from homeassistant.core import Event, HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
@@ -55,6 +55,9 @@ class Kayato:
         session = async_get_clientsession(hass)
         self.pictures = Pictures(session)
         self.ids = Ids()
+        # how often the library has changed, and the timer that says so
+        self.albums = 0
+        self._filling: Callable[[], None] | None = None
         self.music = Music(hass, self.pictures, self.ids)
         self.finder = Finder(session, self.pictures, lambda: entry.options.get(CONF_KEY, "").strip())
         self.shelf = Shelf(self.music, self.finder, self.pictures, self._found, lambda: entry.options.get(CONF_ARCHIVES, True))
@@ -217,8 +220,27 @@ class Kayato:
         state["collection"] = self.collection.state()
         state["shelf"], state["logo"], state["backdrop"], state["favorites"] = self.shelf.count, self.logo, self.backdrop, self.hearts
         state["sync"] = self.hub.ledger.rev
-        state["files"] = bool(self.music.own())
+        state["files"], state["albums"] = bool(self.music.own()), self.albums
         return state
+
+    @callback
+    def sourced(self) -> None:
+        """Music Assistant has other sources than before."""
+        self._changed()
+
+    @callback
+    def filled(self) -> None:
+        """Albums came into the library or left it; many at once are told once."""
+        if self._filling:
+            return
+
+        @callback
+        def told(_now: Any) -> None:
+            self._filling = None
+            self.albums += 1
+            self._changed()
+
+        self._filling = async_call_later(self.hass, 5, told)
 
     @callback
     def favored(self) -> None:
@@ -386,6 +408,8 @@ class Kayato:
         """Silence."""
         if self._later:
             self._later.cancel()
+        if self._filling:
+            self._filling()
         await self.stack.close()
         await self.sound.close()
         await self._sounds.async_save(self.sound.saved())
@@ -451,7 +475,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: KayatoEntry) -> bool:
             for player in list(kayato.sound.borrowed):
                 if kayato.stack.phase == "rest":  # left behind by a stop in the middle of a record
                     kayato.sound.after(player, 5)
-            heard["stop"] = kayato.music.listen(kayato.stack.report, kayato.stack.player_volume, lambda: kayato.stack.player)
+            heard["stop"] = kayato.music.listen(kayato.stack.report, kayato.stack.player_volume, lambda: kayato.stack.player, kayato.sourced, kayato.filled)
+            kayato.sourced()
 
     listen()
     entry.async_on_unload(async_track_time_interval(hass, listen, timedelta(seconds=10)))

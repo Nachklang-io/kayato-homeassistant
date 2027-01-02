@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.17.1
+
+- My files: when the settings of the card ask for this list, it is there even without a source for it in Music Assistant, and says
+  what is missing. Before, it was left out without a word.
+- The list appears by itself as soon as Music Assistant has such a source, and the library and the files are read again when Music
+  Assistant has found new albums.
+- The chosen list is always in sight in a narrow card, and long messages are no longer cut off.
+- More servers count as sources of your own files: WebDAV, iBroadcast, FeiNiu Music.
+
 ## 0.17.0
 
 - My files: the covers card has a list of its own for albums that Music Assistant reads from a folder or from a server of yours. Title,

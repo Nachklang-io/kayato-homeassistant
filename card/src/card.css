@@ -225,6 +225,7 @@ a { color: var(--primary-color); }
 .caption > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .caption b, .caption span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .caption b { font-weight: 600; }
+.caption b:only-child { white-space: normal; }
 .caption .missing { color: var(--ink); font-size: .85rem; }
 .caption button { text-align: center; flex: none; min-height: 42px; padding: 8px 12px; border-radius: 7px; color: var(--ink); background: var(--key); }
 .stand .main { background: linear-gradient(var(--main-in), var(--main-out)); color: var(--on-main); font-weight: 600; }

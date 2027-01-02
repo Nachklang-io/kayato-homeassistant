@@ -122,7 +122,7 @@ oder Spotify.
 
 ### Eigene Dateien
 
-MP3, FLAC und andere Dateien spielen über Music Assistant: Füge dort *Filesystem* als Musikquelle hinzu, für einen Ordner auf dem
+MP3, FLAC und andere Dateien spielen über Music Assistant: Füge dort *Local files* als Musikquelle hinzu, für einen Ordner auf dem
 Gerät oder eine Freigabe im Netz. Music Assistant liest die Tags, und die Hüllenkarte hat danach die Liste *Eigene Dateien*. Ausgefüllt
 sein sollten Album, Interpret, Titel, Nummer und CD; das Cover kommt aus der Datei oder aus dem Ordner. Lieder ohne Album findest du
 über die Suche am Plattenspieler.

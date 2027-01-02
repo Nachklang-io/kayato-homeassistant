@@ -118,7 +118,7 @@ kept by KAYATO in Home Assistant; they are not those of Music Assistant or Spoti
 
 ### Your own files
 
-MP3, FLAC and other files play through Music Assistant: add *Filesystem* there as a music provider, for a folder on the machine or a
+MP3, FLAC and other files play through Music Assistant: add *Local files* there as a music source, for a folder on the machine or a
 share in the network. It reads the tags, and the covers card then has the list *My files*. Fill in album, artist, title, number and disc; the
 cover is taken from the file or from the folder. Songs without an album are found with the search of the turntable.
 

@@ -28,7 +28,7 @@ const EN = {
   full: 'Full screen', small: 'Leave full screen',
   backdrop: 'Background', b_plain: 'Plain', b_cover: 'Cover of the record', b_own: 'Your picture', b_soft: 'Out of focus', b_choose: 'Choose your own picture…', b_other: 'Another picture…', b_remove: 'Remove your picture', b_no_record: 'Shows the cover as soon as a record is on.',
   space: 'Turn in space', spin_hand: 'By hand', spin_left: 'To the left', spin_right: 'To the right', spin_chance: 'At random', tempo: 'Speed', lid_open: 'Open the cover', lid_shut: 'Close the cover',
-  favorites: 'Favorites', favor: 'Add to the favorites', unfavor: 'Remove from the favorites', only_favorites: 'Only favorites', no_favorites: 'No favorites here yet: the heart beside a record adds it.', search_favorites: 'Search in the favorites',
+  favorites: 'Favorites', favor: 'Add to the favorites', unfavor: 'Remove from the favorites', only_favorites: 'Only favorites', no_source: 'Music Assistant has no source with files of yours yet. Add “Local files” there as a music source.', no_files: 'Music Assistant has found no albums in your files yet.', no_library: 'The library of Music Assistant has no albums yet.', no_favorites: 'No favorites here yet: the heart beside a record adds it.', search_favorites: 'Search in the favorites',
   by_hand: 'My order', by_up: 'A – Z', by_down: 'Z – A', forward: 'Further to the front', backward: 'Further to the back', k_album: 'Albums', k_playlist: 'Playlists', k_track: 'Songs', find_album: 'Search for an album or an artist', find_playlist: 'Search for a playlist', find_track: 'Search for a song',
 };
 export type Word = keyof typeof EN;
@@ -61,7 +61,7 @@ const DE: Record<Word, string> = {
   full: 'Vollbild', small: 'Vollbild verlassen',
   backdrop: 'Hintergrund', b_plain: 'Schlicht', b_cover: 'Cover der Platte', b_own: 'Eigenes Bild', b_soft: 'Unschärfe', b_choose: 'Eigenes Bild wählen…', b_other: 'Anderes Bild…', b_remove: 'Eigenes Bild entfernen', b_no_record: 'Zeigt das Cover, sobald eine Platte aufliegt.',
   space: '3D-Ansicht', spin_hand: 'Von Hand', spin_left: 'Links herum', spin_right: 'Rechts herum', spin_chance: 'Zufällig', tempo: 'Tempo', lid_open: 'Haube auf', lid_shut: 'Haube zu',
-  favorites: 'Favoriten', favor: 'Zu den Favoriten', unfavor: 'Aus den Favoriten entfernen', only_favorites: 'Nur Favoriten', no_favorites: 'Hier sind noch keine Favoriten: Das Herz neben einer Platte fügt sie hinzu.', search_favorites: 'In den Favoriten suchen',
+  favorites: 'Favoriten', favor: 'Zu den Favoriten', unfavor: 'Aus den Favoriten entfernen', only_favorites: 'Nur Favoriten', no_source: 'Music Assistant hat noch keine Quelle mit eigenen Dateien. Füge dort die Musikquelle „Local files“ hinzu.', no_files: 'Music Assistant hat in deinen Dateien noch keine Alben gefunden.', no_library: 'In der Bibliothek von Music Assistant sind noch keine Alben.', no_favorites: 'Hier sind noch keine Favoriten: Das Herz neben einer Platte fügt sie hinzu.', search_favorites: 'In den Favoriten suchen',
   by_hand: 'Meine Reihenfolge', by_up: 'A – Z', by_down: 'Z – A', forward: 'Weiter nach vorn', backward: 'Weiter nach hinten', k_album: 'Alben', k_playlist: 'Playlists', k_track: 'Lieder', find_album: 'Album oder Künstler suchen', find_playlist: 'Playlist suchen', find_track: 'Lied suchen',
 };
 export const word = (lang: string | undefined, w: Word): string => (lang?.startsWith('de') ? DE : EN)[w];

@@ -150,21 +150,25 @@ export class Stand extends Card<Config> {
   protected show(s: State): void {
     const logo = this.scene.querySelector('.plate .logo'), src = s.logo ?? file('badge.png');
     if (logo && logo.getAttribute('src') !== src) logo.setAttribute('src', src);
-    if ((this.list === 'collection' && !s.collection.on) || (this.list === 'files' && s.files === false)) this.list = 'played';
+    if ((this.list === 'collection' && !s.collection.on) || (this.list === 'files' && !this.filed_here(s))) this.list = 'played';
     this.choices(s);
     this.credit(s);
-    const count = this.list === 'collection' ? `c${s.collection.rev}` : `${this.list} ${s.shelf} ${s.favorites}`, first = !this.count;
+    const count = this.list === 'collection' ? `c${s.collection.rev}` : `${this.list} ${s.shelf} ${s.favorites}${this.list === 'library' || this.list === 'files' ? ` ${s.albums} ${s.files}` : ''}`, first = !this.count;
     if (count === this.count) return;
     this.count = count;
     clearTimeout(this.wait);
     this.wait = window.setTimeout(() => void this.fetch(), first ? 0 : 250);
   }
+  /// The list of one's own files is there with a source for them, and where the card's settings ask for it: then it says what is missing.
+  private filed_here(s: State): boolean { return s.files || this.config.list === 'files'; }
   /// The keys for the lists.
   private choices(s: State): void {
-    const lists = LISTS.filter((l) => (l !== 'collection' || s.collection.on) && (l !== 'files' || s.files) && (l !== 'library' || this.config.library !== false)), key = `${lists.join()} ${this.list}`;
+    const lists = LISTS.filter((l) => (l !== 'collection' || s.collection.on) && (l !== 'files' || this.filed_here(s)) && (l !== 'library' || this.config.library !== false)), key = `${lists.join()} ${this.list}`;
     if (this.tabs.dataset.key === key) return;
     this.tabs.dataset.key = key;
     this.tabs.replaceChildren(...lists.map((l) => click(el('button', { role: 'tab', 'aria-selected': String(l === this.list) }, this.t(`list_${l}`)), () => this.pick(l))));
+    // the chosen key can lie beyond the edge of a narrow card
+    requestAnimationFrame(() => { const on = this.tabs.querySelector<HTMLElement>('[aria-selected=true]'); if (on) this.tabs.scrollLeft = on.offsetLeft - this.tabs.offsetLeft - (this.tabs.clientWidth - on.offsetWidth) / 2; });
   }
   private pick(l: List, by_hand = true): void {
     if (l === this.list && by_hand) return;
@@ -503,7 +507,7 @@ export class Stand extends Card<Config> {
     range.style.setProperty('--at', `${(100 * Math.round(this.to)) / Math.max(1, this.row.length - 1)}%`);
     this.wide.hidden = !s?.pages.length;
     clearTimeout(this.rest);
-    if (!s) { this.words.replaceChildren(el('div', {}, el('b', {}, this.t(!this.ready ? 'loading' : this.list === 'collection' && this.link?.state?.collection.busy && !this.all.length ? 'reading' : this.list === 'collection' && this.link?.state?.collection.trouble && !this.all.length ? this.link.state.collection.trouble as Word : this.all.length ? 'nothing' : this.list === 'favorites' ? 'no_favorites' : this.list === 'collection' ? 'no_collection' : 'stand_empty')))); return; }
+    if (!s) { this.words.replaceChildren(el('div', {}, el('b', {}, this.t(!this.ready ? 'loading' : this.list === 'collection' && this.link?.state?.collection.busy && !this.all.length ? 'reading' : this.list === 'collection' && this.link?.state?.collection.trouble && !this.all.length ? this.link.state.collection.trouble as Word : this.all.length ? 'nothing' : this.list === 'favorites' ? 'no_favorites' : this.list === 'collection' ? 'no_collection' : this.list === 'files' ? (this.link?.state?.files ? 'no_files' : 'no_source') : this.list === 'library' ? 'no_library' : 'stand_empty')))); return; }
     this.mark.set(s.favorite);
     this.mark.root.hidden = !!s.id && !s.match;
     // whether there is music for it is asked only for what is looked at
